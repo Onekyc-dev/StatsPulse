@@ -7,6 +7,19 @@ import { loadEnabledLeagues } from "@/lib/leagues";
 
 export const revalidate = 60;
 
+async function mapInBatches<T, R>(
+  items: T[],
+  batchSize: number,
+  mapper: (item: T) => Promise<R>
+): Promise<R[]> {
+  const results: R[] = [];
+  for (let index = 0; index < items.length; index += batchSize) {
+    const batch = await Promise.all(items.slice(index, index + batchSize).map(mapper));
+    results.push(...batch);
+  }
+  return results;
+}
+
 const pillars = [
   {
     icon: ShieldAlert,
@@ -28,12 +41,12 @@ const pillars = [
 export default async function HomePage() {
   const leagues = await loadEnabledLeagues();
 
-  const leagueResults = await Promise.all(
-    leagues.map(async (league) => ({
-      league,
-      result: await loadMatches(3, 30, league.id, league.name),
-    }))
-  );
+  // Keep the homepage responsive without overwhelming Supabase with 49
+  // simultaneous league loads. Home cards need fixtures and team names only.
+  const leagueResults = await mapInBatches(leagues, 10, async (league) => ({
+    league,
+    result: await loadMatches(3, 10, league.id, league.name, { lightweight: true }),
+  }));
 
   const matches = leagueResults.flatMap(({ league, result }) =>
     result.matches.map((match) => ({

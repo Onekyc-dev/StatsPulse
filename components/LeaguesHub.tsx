@@ -49,62 +49,53 @@ const [openCountry, setOpenCountry] = useState<string | null>(null);
 const [data, setData] = useState<LeagueMatchData>({});
 
 useEffect(() => {
-let cancelled = false;
+  if (!openCountry) return;
 
-setData({});
+  let cancelled = false;
+  const countryLeagues = leagues.filter((league) => league.country === openCountry);
 
-async function loadAllLeagueMatches() {
-  const results = await Promise.all(
-    leagues.map(async (league) => {
-      try {
-        const params = new URLSearchParams({
-          league: String(league.id),
-          date: selectedDate,
-        });
+  setData((current) => {
+    const next = { ...current };
+    for (const league of countryLeagues) next[league.id] = "loading";
+    return next;
+  });
 
-        const response = await fetch(
-          `/api/league-day?${params.toString()}`
-        );
-
-        if (!response.ok) {
-          throw new Error("Failed to load matches");
+  async function loadOpenCountryMatches() {
+    const results = await Promise.all(
+      countryLeagues.map(async (league) => {
+        try {
+          const params = new URLSearchParams({
+            league: String(league.id),
+            date: selectedDate,
+          });
+          const response = await fetch(`/api/league-day?${params.toString()}`);
+          if (!response.ok) throw new Error("Failed to load matches");
+          const result = await response.json();
+          return {
+            id: league.id,
+            matches: Array.isArray(result.matches)
+              ? (result.matches as DayMatch[])
+              : null,
+          };
+        } catch {
+          return { id: league.id, matches: null };
         }
+      })
+    );
 
-        const result = await response.json();
-
-        return {
-          id: league.id,
-          matches: Array.isArray(result.matches)
-            ? (result.matches as DayMatch[])
-            : null,
-        };
-      } catch {
-        return {
-          id: league.id,
-          matches: null,
-        };
-      }
-    })
-  );
-
-  if (cancelled) return;
-
-  const nextData: LeagueMatchData = {};
-
-  for (const result of results) {
-    nextData[result.id] = result.matches ?? "error";
+    if (cancelled) return;
+    setData((current) => {
+      const next = { ...current };
+      for (const result of results) next[result.id] = result.matches ?? "error";
+      return next;
+    });
   }
 
-  setData(nextData);
-}
-
-void loadAllLeagueMatches();
-
-return () => {
-  cancelled = true;
-};
-
-}, [leagues, selectedDate]);
+  void loadOpenCountryMatches();
+  return () => {
+    cancelled = true;
+  };
+}, [leagues, openCountry, selectedDate]);
 
 const byCountry = new Map<string, League[]>();
 

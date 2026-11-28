@@ -131,7 +131,13 @@ function buildMatch(f: FixtureRow, ctx: Ctx, now: Date, leagueName: string): Mat
   };
 }
 
-async function loadContext(fixtureIds: number[], withRaw: boolean, leagueId: number, teamIds: number[]): Promise<Ctx> {
+async function loadContext(
+  fixtureIds: number[],
+  withRaw: boolean,
+  leagueId: number,
+  teamIds: number[],
+  lightweight = false
+): Promise<Ctx> {
   const idList = `in.(${fixtureIds.join(",") || "0"})`;
   const [teams, finished, absences, preds, lineups, provider] = await Promise.all([
     // Only fetch the clubs actually involved in these fixtures, not a flat, capped
@@ -140,22 +146,32 @@ async function loadContext(fixtureIds: number[], withRaw: boolean, leagueId: num
     teamIds.length
       ? dbSelect<TeamRow>("teams", { select: "id,name,short,color", id: `in.(${teamIds.join(",")})` }, { revalidate: CACHE })
       : Promise.resolve([] as TeamRow[]),
-    dbSelectAll<FixtureRow>(
-      "fixtures",
-      { select: FIXTURE_COLS, league_id: `eq.${leagueId}`, status: "eq.finished", kickoff: `gte.${HISTORY_FROM}`, order: "kickoff.asc,id.asc" },
-      { revalidate: CACHE }
-    ),
-    dbSelect<AbsenceRow>("absences", { select: "fixture_id,side,player_id,player_name,status,reason", fixture_id: idList, limit: "1000" }, { revalidate: CACHE }),
-    dbSelect<PredRow>("predictions", { select: "*", fixture_id: idList, limit: "1000" }, { revalidate: CACHE }),
-    dbSelect<LineupRow>("lineups", { select: withRaw ? "fixture_id,lineup_status,raw" : "fixture_id,lineup_status", fixture_id: idList, limit: "1000" }, { revalidate: CACHE }),
-    withRaw
+    lightweight
+      ? Promise.resolve([] as FixtureRow[])
+      : dbSelectAll<FixtureRow>(
+          "fixtures",
+          { select: FIXTURE_COLS, league_id: `eq.${leagueId}`, status: "eq.finished", kickoff: `gte.${HISTORY_FROM}`, order: "kickoff.asc,id.asc" },
+          { revalidate: CACHE }
+        ),
+    lightweight
+      ? Promise.resolve([] as AbsenceRow[])
+      : dbSelect<AbsenceRow>("absences", { select: "fixture_id,side,player_id,player_name,status,reason", fixture_id: idList, limit: "1000" }, { revalidate: CACHE }),
+    lightweight
+      ? Promise.resolve([] as PredRow[])
+      : dbSelect<PredRow>("predictions", { select: "*", fixture_id: idList, limit: "1000" }, { revalidate: CACHE }),
+    lightweight
+      ? Promise.resolve([] as LineupRow[])
+      : dbSelect<LineupRow>("lineups", { select: withRaw ? "fixture_id,lineup_status,raw" : "fixture_id,lineup_status", fixture_id: idList, limit: "1000" }, { revalidate: CACHE }),
+    withRaw && !lightweight
       ? dbSelect<{ fixture_id: number; raw: unknown }>("provider_predictions", { select: "fixture_id,raw", fixture_id: idList }, { revalidate: CACHE })
       : Promise.resolve([] as { fixture_id: number; raw: unknown }[])
   ]);
 
-  const hist = finished
-    .filter((f) => f.home_score !== null && f.away_score !== null)
-    .map((f) => ({ homeId: f.home_team_id, awayId: f.away_team_id, homeGoals: f.home_score as number, awayGoals: f.away_score as number, date: f.kickoff }));
+  const hist = lightweight
+    ? []
+    : finished
+        .filter((f) => f.home_score !== null && f.away_score !== null)
+        .map((f) => ({ homeId: f.home_team_id, awayId: f.away_team_id, homeGoals: f.home_score as number, awayGoals: f.away_score as number, date: f.kickoff }));
 
   return {
     teams: new Map(teams.map((t) => [t.id, t])),
@@ -173,7 +189,8 @@ export async function loadMatches(
   daysBack: number,
   daysAhead: number,
   leagueId: number = PREMIER_LEAGUE_ID,
-  leagueName = "Premier League"
+  leagueName = "Premier League",
+  options: { lightweight?: boolean } = {}
 ): Promise<{ matches: Match[]; error: string | null }> {
   try {
     const now = new Date();
@@ -185,7 +202,7 @@ export async function loadMatches(
       { revalidate: CACHE }
     );
     const teamIds = Array.from(new Set(rows.flatMap((r) => [r.home_team_id, r.away_team_id])));
-    const ctx = await loadContext(rows.map((r) => r.id), false, leagueId, teamIds);
+    const ctx = await loadContext(rows.map((r) => r.id), false, leagueId, teamIds, options.lightweight === true);
     return { matches: rows.map((r) => buildMatch(r, ctx, now, leagueName)), error: null };
   } catch (e) {
     return { matches: [], error: e instanceof Error ? e.message : String(e) };
