@@ -32,7 +32,7 @@ async function ingest(events: BsdEvent[], leagueId: number): Promise<number> {
     if (e.league_id !== leagueId || e.event_date < HISTORY_FROM) continue;
     teams.set(e.home_team_id, { id: e.home_team_id, name: e.home_team, short: shortCode(e.home_team), color: teamColor(e.home_team), updated_at: now });
     teams.set(e.away_team_id, { id: e.away_team_id, name: e.away_team, short: shortCode(e.away_team), color: teamColor(e.away_team), updated_at: now });
-    fixtures.set(e.id, {
+    const row: Record<string, unknown> = {
       id: e.id,
       league_id: e.league_id,
       season_id: e.season_id,
@@ -41,14 +41,23 @@ async function ingest(events: BsdEvent[], leagueId: number): Promise<number> {
       status: e.status,
       home_team_id: e.home_team_id,
       away_team_id: e.away_team_id,
-      home_score: e.home_score,
-      away_score: e.away_score,
       venue_id: e.venue_id,
       updated_at: now
-    });
+    };
+    // Omit score columns when the provider has no complete score so an upsert
+    // cannot replace a previously stored result with null.
+    if (typeof e.home_score === "number" && typeof e.away_score === "number") {
+      row.home_score = e.home_score;
+      row.away_score = e.away_score;
+    }
+    fixtures.set(e.id, row);
   }
   await dbUpsert("teams", [...teams.values()], "id");
-  await dbUpsert("fixtures", [...fixtures.values()], "id");
+  const fixtureRows = [...fixtures.values()] as Array<Record<string, unknown>>;
+  const withScores = fixtureRows.filter((row) => typeof row.home_score === "number" && typeof row.away_score === "number");
+  const withoutScores = fixtureRows.filter((row) => !Object.hasOwn(row, "home_score"));
+  if (withScores.length > 0) await dbUpsert("fixtures", withScores, "id");
+  if (withoutScores.length > 0) await dbUpsert("fixtures", withoutScores, "id");
   return fixtures.size;
 }
 
@@ -334,13 +343,15 @@ async function backtest(leagueId: number) {
   };
 }
 
-async function fixMissingScores(log: string[], leagueId: number, deadline: number): Promise<void> {
+async function fixMissingScores(log: string[], leagueId: number, deadline: number, recentDays?: number, maxChecks = 200): Promise<void> {
   const stale = await dbSelect<{ id: number }>("fixtures", {
     select: "id",
     league_id: `eq.${leagueId}`,
     status: "eq.finished",
     or: "(home_score.is.null,away_score.is.null)",
-    limit: "200"
+    ...(recentDays ? { kickoff: `gte.${new Date(Date.now() - recentDays * DAY).toISOString()}` } : {}),
+    order: "kickoff.desc",
+    limit: String(maxChecks)
   });
   if (stale.length === 0) {
     log.push("no finished matches are missing a score");
@@ -374,7 +385,7 @@ async function fixMissingScores(log: string[], leagueId: number, deadline: numbe
 export async function GET(req: Request) {
   const url = new URL(req.url);
   const secret = process.env.CRON_SECRET;
-  const authorized = !!secret && (req.headers.get("authorization") === `Bearer ${secret}` || url.searchParams.get("secret") === secret);
+  const authorized = !!secret && (req.headers.get("authorization") === `Bearer ${secret}`);
   if (!authorized) return Response.json({ error: "unauthorized" }, { status: 401 });
 
   const missing = ["BSD_API_KEY", "SUPABASE_URL", "SUPABASE_SECRET_KEY"].filter((k) => !process.env[k]);
@@ -421,6 +432,8 @@ export async function GET(req: Request) {
       );
       const mine = window.filter((e) => e.league_id === league.id);
       const saved = await ingest(mine, league.id);
+      // Reconcile a small recent batch every 15-minute refresh, not just in the daily job.
+      await fixMissingScores(log, league.id, deadline, 14, 12);
       const active = mine.filter((e) => {
         const t = new Date(e.event_date).getTime();
         return t > now.getTime() - 3 * HOUR && t < now.getTime() + 3 * HOUR;
