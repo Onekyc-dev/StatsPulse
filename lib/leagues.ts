@@ -11,6 +11,11 @@ export async function loadEnabledLeagues(cacheSeconds = 300): Promise<League[]> 
       { revalidate: cacheSeconds }
     );
     const out = rows.map((r) => ({ id: r.id, name: r.name, shortName: r.short_name, country: r.country, tier: r.tier, color: r.color, enabled: r.enabled }));
+    // Keep the Premier League live feed available even if the leagues table has
+    // no enabled rows (the main fixtures page still defaults to league 1).
+    if (!out.some((league) => league.id === 1)) {
+      out.unshift({ id: 1, name: "Premier League", shortName: "EPL", country: "England", tier: 1, color: "#18e6a4", enabled: true });
+    }
     return out.sort((a, b) => (a.id === 1 ? -1 : b.id === 1 ? 1 : a.id - b.id));
   } catch {
     // If the table is missing or empty, fall back to Premier League only so the app keeps working.
