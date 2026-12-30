@@ -160,7 +160,7 @@ export function MatchesBrowser({ matches }: { matches: Match[] }) {
       const key = londonDateKey(m.kickoff);
       if (!seen.has(key)) seen.set(key, m.dateLabel);
     }
-    return Array.from(seen.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+    return Array.from(seen.entries()).sort((a, b) => b[0].localeCompare(a[0]));
   }, [matches]);
 
   const matchDaySet = useMemo(() => new Set(byDayKey.keys()), [byDayKey]);
@@ -168,11 +168,18 @@ export function MatchesBrowser({ matches }: { matches: Match[] }) {
   const dayFiltered = day === null ? matches : byDayKey.get(day) ?? [];
   const shown = dayFiltered.filter((m) => passes(m, filter));
 
+  // Show the newest matchdays first; keep kickoff order within each day.
   const groups: { label: string; items: Match[] }[] = [];
+  const grouped = new Map<string, Match[]>();
   for (const m of shown) {
-    const g = groups.find((x) => x.label === m.dateLabel);
-    if (g) g.items.push(m);
-    else groups.push({ label: m.dateLabel, items: [m] });
+    const key = londonDateKey(m.kickoff);
+    const list = grouped.get(key) ?? [];
+    list.push(m);
+    grouped.set(key, list);
+  }
+  for (const [key] of days) {
+    const items = (grouped.get(key) ?? []).sort((a, b) => a.kickoff.localeCompare(b.kickoff));
+    if (items.length) groups.push({ label: items[0].dateLabel, items });
   }
 
   return (
