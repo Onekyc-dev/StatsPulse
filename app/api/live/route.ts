@@ -11,20 +11,14 @@ export const dynamic = "force-dynamic";
  */
 async function liveMap(): Promise<Map<number, LiveSnap>> {
   const out = new Map<number, LiveSnap>();
-  const leagues = await loadEnabledLeagues();
-  await Promise.all(
-    leagues.map(async (league) => {
-      try {
-        const data = await bsd<unknown>(`/events/live/?league_id=${league.id}&limit=50`, { revalidate: 10 });
-        for (const r of rowsOf(data)) {
-          const s = snapFromRaw(r, true);
-          if (s) out.set(s.id, s);
-        }
-      } catch {
-        // If one league's live feed is briefly unavailable, the others still come through.
-      }
-    })
-  );
+  // The provider's dedicated live endpoint already returns every live event.
+  // Do not fan out by the local leagues table: a stale/misconfigured league
+  // mapping must not make the entire live screen look empty.
+  const data = await bsd<unknown>("/events/live/", { revalidate: 10 });
+  for (const r of rowsOf(data)) {
+    const s = snapFromRaw(r, true);
+    if (s) out.set(s.id, s);
+  }
   return out;
 }
 
