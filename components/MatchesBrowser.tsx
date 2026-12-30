@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { CalendarDays, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { FixtureCard } from "./FixtureCard";
 import type { Match } from "@/lib/types";
@@ -139,6 +140,24 @@ function CalendarPopup({
 }
 
 export function MatchesBrowser({ matches }: { matches: Match[] }) {
+  const router = useRouter();
+
+  useEffect(() => {
+    // Refresh the server data whenever the user returns to this screen,
+    // and periodically while it remains open.
+    const refresh = () => {
+      if (document.visibilityState === "visible") router.refresh();
+    };
+    const interval = window.setInterval(refresh, 30000);
+    window.addEventListener("pageshow", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("pageshow", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [router]);
+
   const [filter, setFilter] = useState<FilterKey>("all");
   const [day, setDay] = useState<string | null>(null);
   const [calendarOpen, setCalendarOpen] = useState(false);
