@@ -5,7 +5,7 @@ import { HomeContent } from "@/components/HomeContent";
 import { loadHomeMatches } from "@/lib/db";
 import { loadEnabledLeagues } from "@/lib/leagues";
 
-export const revalidate = 60;
+export const revalidate = 15;
 
 const pillars = [
   {
