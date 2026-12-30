@@ -209,6 +209,44 @@ export async function loadMatches(
   }
 }
 
+type HomeFixtureRow = FixtureRow & { league_id: number };
+
+/** Loads homepage fixtures and teams in shared queries across all enabled leagues. */
+export async function loadHomeMatches(daysBack: number, daysAhead: number, leagues: Array<{ id: number; name: string; country: string }>): Promise<{ matches: Array<Match & { country: string }>; error: string | null }> {
+  if (leagues.length === 0) return { matches: [], error: null };
+  try {
+    const now = new Date();
+    const from = new Date(now.getTime() - daysBack * 86400000).toISOString();
+    const to = new Date(now.getTime() + daysAhead * 86400000).toISOString();
+    const ids = leagues.map((league) => league.id);
+    const rows = await dbSelectAll<HomeFixtureRow>("fixtures", {
+      select: `league_id,${FIXTURE_COLS}`,
+      league_id: `in.(${ids.join(",")})`,
+      kickoff: [`gte.${from}`, `lt.${to}`],
+      order: "kickoff.asc,id.asc"
+    }, { revalidate: CACHE });
+    const teamIds = Array.from(new Set(rows.flatMap((row) => [row.home_team_id, row.away_team_id])));
+    const teamRows = teamIds.length ? await dbSelect<TeamRow>("teams", {
+      select: "id,name,short,color", id: `in.(${teamIds.join(",")})`
+    }, { revalidate: CACHE }) : [];
+    const teams = new Map(teamRows.map((team) => [team.id, team]));
+    const leagueById = new Map(leagues.map((league) => [league.id, league]));
+    const contexts = new Map<number, Ctx>();
+    const matches = rows.flatMap((row) => {
+      const league = leagueById.get(row.league_id);
+      if (!league) return [];
+      let ctx = contexts.get(row.league_id);
+      if (!ctx) {
+        ctx = { teams, finished: [], strengths: fitStrengths([], now), absences: [], preds: new Map(), lineups: new Map(), providerRaw: new Map() };
+        contexts.set(row.league_id, ctx);
+      }
+      return [{ ...buildMatch(row, ctx, now, league.name), country: league.country }];
+    });
+    return { matches, error: null };
+  } catch (e) {
+    return { matches: [], error: e instanceof Error ? e.message : String(e) };
+  }
+}
 export async function loadMatch(
   id: number,
   leagueId: number = PREMIER_LEAGUE_ID,
