@@ -5,7 +5,7 @@ import { MatchesBrowser } from "@/components/MatchesBrowser";
 import { loadMatches } from "@/lib/db";
 
 export const metadata: Metadata = { title: "Matches" };
-export const revalidate = 60;
+export const revalidate = 15;
 
 export default async function MatchesPage() {
   const { matches, error } = await loadMatches(3650, 21);
