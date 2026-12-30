@@ -23,7 +23,7 @@ async function poll() {
   if (inflight || wanted.size === 0 || document.hidden) return;
   inflight = true;
   try {
-    const res = await fetch(`/api/live?ids=${[...wanted.keys()].slice(0, 12).join(",")}`, { cache: "no-store" });
+    const res = await fetch(`/api/live?ids=${[...wanted.keys()].slice(0, 50).join(",")}`, { cache: "no-store" });
     if (res.ok) {
       const j = (await res.json()) as { matches?: LiveSnap[] };
       for (const m of j.matches ?? []) snaps.set(m.id, m);
@@ -63,7 +63,7 @@ function subscribe(cb: () => void) {
 
 /** True from 15 minutes before kickoff until 3.5 hours after, unless the match is already over. */
 function inWindow(kickoffIso: string, initialStatus: string): boolean {
-  if (initialStatus === "FT" || initialStatus === "OFF") return false;
+  if (initialStatus === "OFF") return false;
   const t = new Date(kickoffIso).getTime();
   const now = Date.now();
   return now >= t - BEFORE_KICKOFF_MS && now <= t + AFTER_KICKOFF_MS;
