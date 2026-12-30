@@ -9,7 +9,7 @@ import { PREMIER_LEAGUE_ID } from "./leagues";
 import type { Absence, H2H, Match, ModelStats, ProviderView, Result, TeamView, TimelineEvent } from "./types";
 
 const HISTORY_FROM = "2022-08-01T00:00:00Z";
-const CACHE = 60;
+const CACHE = 15;
 
 type FixtureRow = {
   id: number;
