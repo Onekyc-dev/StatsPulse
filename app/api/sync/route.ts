@@ -344,33 +344,39 @@ async function backtest(leagueId: number) {
 }
 
 async function fixMissingScores(log: string[], leagueId: number, deadline: number, recentDays?: number, maxChecks = 200): Promise<void> {
-  const stale = await dbSelect<{ id: number }>("fixtures", {
-    select: "id",
+  const stale = await dbSelect<{ id: number; home_score: number | null; away_score: number | null }>("fixtures", {
+    select: "id,home_score,away_score",
     league_id: `eq.${leagueId}`,
     status: "eq.finished",
-    or: "(home_score.is.null,away_score.is.null)",
-    ...(recentDays ? { kickoff: `gte.${new Date(Date.now() - recentDays * DAY).toISOString()}` } : {}),
+    ...(recentDays ? { kickoff: `gte.${new Date(Date.now() - recentDays * DAY).toISOString()}` } : { or: "(home_score.is.null,away_score.is.null)" }),
     order: "kickoff.desc",
     limit: String(maxChecks)
   });
   if (stale.length === 0) {
-    log.push("no finished matches are missing a score");
+    log.push("no finished matches need score reconciliation");
     return;
   }
 
   let fixed = 0;
+  let unchanged = 0;
   let stillMissing = 0;
   let failed = 0;
   await pool(stale, 6, async (f) => {
     if (Date.now() > deadline) {
-      stillMissing++;
+      failed++;
       return;
     }
     try {
+      // Re-read provider detail even when a score is already stored: list-feed
+      // scores can lag behind the authoritative event record after full time.
       const e = await bsd<BsdEvent>(`/events/${f.id}/`);
       if (e && e.home_score !== null && e.away_score !== null) {
-        await dbPatch("fixtures", { id: `eq.${f.id}` }, { home_score: e.home_score, away_score: e.away_score, status: e.status, updated_at: isoNow() });
-        fixed++;
+        if (f.home_score !== e.home_score || f.away_score !== e.away_score) {
+          await dbPatch("fixtures", { id: `eq.${f.id}` }, { home_score: e.home_score, away_score: e.away_score, status: e.status, updated_at: isoNow() });
+          fixed++;
+        } else {
+          unchanged++;
+        }
       } else {
         stillMissing++;
       }
@@ -378,7 +384,7 @@ async function fixMissingScores(log: string[], leagueId: number, deadline: numbe
       failed++;
     }
   });
-  log.push(`checked ${stale.length} finished matches with a missing score: ${fixed} fixed, ${stillMissing} still missing from the provider, ${failed} failed`);
+  log.push(`reconciled ${stale.length} finished matches: ${fixed} scores updated, ${unchanged} already current, ${stillMissing} still missing from provider, ${failed} failed`);
   if (fixed > 0) await refreshPredictions(log, leagueId);
 }
 
