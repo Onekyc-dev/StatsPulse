@@ -34,7 +34,7 @@ export async function GET(req: Request) {
     .split(",")
     .map((s) => Number(s))
     .filter((n) => Number.isInteger(n) && n > 0)
-    .slice(0, 12);
+    .slice(0, 50);
 
   const live = await liveMap();
   const matches: LiveSnap[] = [];

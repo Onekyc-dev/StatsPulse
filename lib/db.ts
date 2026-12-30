@@ -196,9 +196,9 @@ export async function loadMatches(
     const now = new Date();
     const from = new Date(now.getTime() - daysBack * 86400000).toISOString();
     const to = new Date(now.getTime() + daysAhead * 86400000).toISOString();
-    const rows = await dbSelect<FixtureRow>(
+    const rows = await dbSelectAll<FixtureRow>(
       "fixtures",
-      { select: FIXTURE_COLS, league_id: `eq.${leagueId}`, kickoff: [`gte.${from}`, `lt.${to}`], order: "kickoff.asc", limit: "200" },
+      { select: FIXTURE_COLS, league_id: `eq.${leagueId}`, kickoff: [`gte.${from}`, `lt.${to}`], order: "kickoff.asc,id.asc" },
       { revalidate: CACHE }
     );
     const teamIds = Array.from(new Set(rows.flatMap((r) => [r.home_team_id, r.away_team_id])));

@@ -11,15 +11,18 @@ export function formatKickoff(iso: string) {
 }
 
 export function deriveStatus(providerStatus: string, kickoffIso: string, now: Date): MatchStatus {
-  const s = providerStatus.toLowerCase();
-  if (s === "finished") return "FT";
+  const s = providerStatus.toLowerCase().replace(/[ _-]/g, "");
+  if (["finished", "fulltime", "ft", "ended"].includes(s)) return "FT";
   if (["cancelled", "canceled", "postponed", "abandoned", "suspended", "unresolved"].includes(s)) return "OFF";
-  // A match that never got a final status is treated as finished after 3.5 hours, so it cannot show "Live" forever.
-  if (now.getTime() - new Date(kickoffIso).getTime() > 3.5 * 3600000) return "FT";
-  if (s === "notstarted" || s === "scheduled" || s === "upcoming") {
+  if (["notstarted", "scheduled", "upcoming", "tobestarted"].includes(s)) {
     return dayKey(new Date(kickoffIso)) === dayKey(now) ? "TODAY" : "UPCOMING";
   }
-  return "LIVE";
+  // Never override an explicit provider in-play status because a match has run long.
+  // The provider's final status is authoritative; the elapsed-time fallback is only
+  // for records with no status at all.
+  if (s) return "LIVE";
+  if (now.getTime() - new Date(kickoffIso).getTime() > 3.5 * 3600000) return "FT";
+  return dayKey(new Date(kickoffIso)) === dayKey(now) ? "TODAY" : "UPCOMING";
 }
 
 export function niceTime(iso: string | null): string {
