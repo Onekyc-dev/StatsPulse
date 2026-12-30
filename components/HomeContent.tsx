@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import type { Match } from "@/lib/types";
 import type { League } from "@/lib/leagues";
 import { HomeMatchBrowser } from "@/components/HomeMatchBrowser";
@@ -19,6 +20,23 @@ export function HomeContent({
 matches,
 leagues,
 }: HomeContentProps) {
+const router = useRouter();
+
+useEffect(() => {
+  // Homepage scores must refresh without requiring users to open each match.
+  const refresh = () => {
+    if (document.visibilityState === "visible") router.refresh();
+  };
+  const interval = window.setInterval(refresh, 30000);
+  document.addEventListener("visibilitychange", refresh);
+  window.addEventListener("pageshow", refresh);
+  return () => {
+    window.clearInterval(interval);
+    document.removeEventListener("visibilitychange", refresh);
+    window.removeEventListener("pageshow", refresh);
+  };
+}, [router]);
+
 const [selectedDate, setSelectedDate] = useState(() => {
 const today = new Date();
 const year = today.getFullYear();
