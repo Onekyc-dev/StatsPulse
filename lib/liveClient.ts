@@ -5,7 +5,7 @@ import type { LiveEvent, LiveSnap, StatRow } from "./live";
 
 const POLL_MS = 15000;
 const BEFORE_KICKOFF_MS = 15 * 60000;
-const AFTER_KICKOFF_MS = 3.5 * 3600000;
+const AFTER_KICKOFF_MS = 24 * 3600000;
 
 /* ---------- shared poller for scores (one request covers every match on the page) ---------- */
 
@@ -66,6 +66,8 @@ function inWindow(kickoffIso: string, initialStatus: string): boolean {
   if (initialStatus === "OFF") return false;
   const t = new Date(kickoffIso).getTime();
   const now = Date.now();
+  // Keep reconciling overdue fixtures for up to 24 hours. A missing final
+  // score must never cause polling to stop at an arbitrary elapsed-time cutoff.
   return now >= t - BEFORE_KICKOFF_MS && now <= t + AFTER_KICKOFF_MS;
 }
 
@@ -85,7 +87,7 @@ export function useLiveSnap(id: number, kickoffIso: string, initialStatus: strin
     () => snaps.get(id) ?? null,
     () => null
   );
-  const finished = snap?.status === "FT" || snap?.status === "OFF";
+  const finished = snap?.status === "OFF" || (snap?.status === "FT" && snap.home !== null && snap.away !== null);
 
   useEffect(() => {
     if (!open || finished) return;
