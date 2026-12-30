@@ -2,23 +2,10 @@
 import { Shield, ShieldAlert, Sparkles } from "lucide-react";
 import { DataNotice } from "@/components/DataNotice";
 import { HomeContent } from "@/components/HomeContent";
-import { loadMatches } from "@/lib/db";
+import { loadHomeMatches } from "@/lib/db";
 import { loadEnabledLeagues } from "@/lib/leagues";
 
 export const revalidate = 60;
-
-async function mapInBatches<T, R>(
-  items: T[],
-  batchSize: number,
-  mapper: (item: T) => Promise<R>
-): Promise<R[]> {
-  const results: R[] = [];
-  for (let index = 0; index < items.length; index += batchSize) {
-    const batch = await Promise.all(items.slice(index, index + batchSize).map(mapper));
-    results.push(...batch);
-  }
-  return results;
-}
 
 const pillars = [
   {
@@ -41,22 +28,8 @@ const pillars = [
 export default async function HomePage() {
   const leagues = await loadEnabledLeagues();
 
-  // Keep the homepage responsive without overwhelming Supabase with 49
-  // simultaneous league loads. Home cards need fixtures and team names only.
-  const leagueResults = await mapInBatches(leagues, 10, async (league) => ({
-    league,
-    result: await loadMatches(3, 10, league.id, league.name, { lightweight: true }),
-  }));
-
-  const matches = leagueResults.flatMap(({ league, result }) =>
-    result.matches.map((match) => ({
-      ...match,
-      country: league.country,
-    }))
-  );
-
-  const error =
-    leagueResults.find(({ result }) => result.error)?.result.error ?? null;
+  // Shared fixture/team queries keep homepage database round-trips constant as leagues grow.
+  const { matches, error } = await loadHomeMatches(3, 10, leagues);
 
   return (
     <div className="mx-auto max-w-6xl space-y-9 px-4 py-6 sm:px-6 lg:px-8">
