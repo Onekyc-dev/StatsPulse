@@ -4,20 +4,49 @@ import { rowsOf, snapFromRaw, type LiveSnap } from "@/lib/live";
 
 export const dynamic = "force-dynamic";
 
-/**
- * Scores, clock and status for live matches, across every enabled league.
- * One provider request per league is shared by every visitor: the provider's own cache is
- * 10 to 30 seconds, so we cache for 10 seconds and let the CDN absorb the rest.
- */
-async function liveMap(): Promise<Map<number, LiveSnap>> {
-  const out = new Map<number, LiveSnap>();
-  // The provider's dedicated live endpoint already returns every live event.
-  // Do not fan out by the local leagues table: a stale/misconfigured league
-  // mapping must not make the entire live screen look empty.
+type ProviderEvent = {
+  id: number;
+  league_id: number | null;
+  home_team_id: number | null;
+  away_team_id: number | null;
+  home_team: string;
+  away_team: string;
+  event_date: string | null;
+  round_number: number | null;
+  snap: LiveSnap;
+};
+
+const obj = (v: unknown): Record<string, unknown> =>
+  v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {};
+
+function eventFromRaw(raw: unknown, fromLiveList: boolean): ProviderEvent | null {
+  const r = obj(raw);
+  const snap = snapFromRaw(raw, fromLiveList);
+  if (!snap) return null;
+  const home = r.home_team;
+  const away = r.away_team;
+  const leagueId = Number(r.league_id);
+  const homeId = Number(r.home_team_id);
+  const awayId = Number(r.away_team_id);
+  return {
+    id: snap.id,
+    league_id: Number.isInteger(leagueId) && leagueId > 0 ? leagueId : null,
+    home_team_id: Number.isInteger(homeId) && homeId > 0 ? homeId : null,
+    away_team_id: Number.isInteger(awayId) && awayId > 0 ? awayId : null,
+    home_team: typeof home === "string" ? home : String(obj(home).name ?? "Home"),
+    away_team: typeof away === "string" ? away : String(obj(away).name ?? "Away"),
+    event_date: typeof r.event_date === "string" ? r.event_date : null,
+    round_number: Number.isInteger(Number(r.round_number)) ? Number(r.round_number) : null,
+    snap
+  };
+}
+
+async function liveMap(): Promise<Map<number, ProviderEvent>> {
+  const out = new Map<number, ProviderEvent>();
   const data = await bsd<unknown>("/events/live/", { revalidate: 10 });
-  for (const r of rowsOf(data)) {
-    const s = snapFromRaw(r, true);
-    if (s) out.set(s.id, s);
+  for (const raw of rowsOf(data)) {
+    const event = eventFromRaw(raw, true);
+    if (event) out.set(event.id, event);
   }
   return out;
 }
@@ -32,40 +61,42 @@ export async function GET(req: Request) {
 
   const live = await liveMap();
   const matches: LiveSnap[] = [];
+  const liveMatches: Array<ProviderEvent & { competition: string }> = [];
+  const leagues = await loadEnabledLeagues();
+  const leagueNames = new Map(leagues.map((league) => [league.id, league.name]));
 
   if (ids.length === 0) {
-    matches.push(...live.values());
+    for (const event of live.values()) {
+      matches.push(event.snap);
+      if (event.snap.status === "LIVE") {
+        liveMatches.push({ ...event, competition: leagueNames.get(event.league_id ?? -1) ?? "Football" });
+      }
+    }
   } else {
     const missing: number[] = [];
     for (const id of ids) {
-      const s = live.get(id);
-      if (s) matches.push(s);
+      const event = live.get(id);
+      if (event) matches.push(event.snap);
       else missing.push(id);
     }
-    // Not in the live list: it has not started, or it has just ended. Ask about that match directly
-    // (this works for any league, since a specific match id needs no league filter).
-    // Check six event details per poll to stay within provider limits, but
-    // rotate the batch so later fixtures are not starved forever.
     const batchSize = Math.min(6, missing.length);
     const start = missing.length > batchSize
       ? (Math.floor(Date.now() / 15000) * batchSize) % missing.length
       : 0;
     const batch = Array.from({ length: batchSize }, (_, i) => missing[(start + i) % missing.length]);
-    await Promise.all(
-      batch.map(async (id) => {
-        try {
-          const d = await bsd<unknown>(`/events/${id}/`, { revalidate: 10 });
-          const s = d ? snapFromRaw(d, false) : null;
-          if (s) matches.push(s);
-        } catch {
-          // skip this one
-        }
-      })
-    );
+    await Promise.all(batch.map(async (id) => {
+      try {
+        const raw = await bsd<unknown>(`/events/${id}/`, { revalidate: 10 });
+        const event = raw ? eventFromRaw(raw, false) : null;
+        if (event) matches.push(event.snap);
+      } catch {
+        // A transient detail failure must not fail the global live feed.
+      }
+    }));
   }
 
   return Response.json(
-    { at: Date.now(), matches },
+    { at: Date.now(), matches, liveMatches },
     { headers: { "Cache-Control": "public, s-maxage=5, stale-while-revalidate=10" } }
   );
 }
