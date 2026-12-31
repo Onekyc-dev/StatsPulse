@@ -1,4 +1,4 @@
-import { bsdList, type BsdEvent } from "@/lib/bsd";
+import { bsdList } from "@/lib/bsd";
 
 export const dynamic = "force-dynamic";
 
