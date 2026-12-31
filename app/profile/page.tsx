@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Bell, CircleUserRound, Heart, ShieldCheck, Volume2 } from "lucide-react";
 import { ProfileManager } from "@/components/profile/ProfileManager";
+import { NotificationSoundStudio } from "@/components/profile/NotificationSoundStudio";
+import { InstallGuide } from "@/components/profile/InstallGuide";
 
 export const metadata: Metadata = { title: "Profile" };
 
@@ -19,6 +21,8 @@ export default function ProfilePage() {
         <div><h1 className="font-display text-2xl font-extrabold tracking-tight">Your profile</h1><p className="mt-0.5 text-sm text-gray-500">Account details and StatsPulse preferences.</p></div>
       </div>
       <div className="mt-6"><ProfileManager /></div>
+      <div className="mt-5"><NotificationSoundStudio /></div>
+      <div className="mt-5"><InstallGuide /></div>
       <section className="mt-6 space-y-3">
         {plannedSections.map(({ icon: Icon, title, description }) => (
           <div key={title} className="flex items-center gap-3 rounded-2xl border border-gray-200 bg-white p-4">
