@@ -194,7 +194,7 @@ export function HomeMatchBrowser({
     void refresh();
     const timer = window.setInterval(() => void refresh(), 15000);
     return () => { active = false; window.clearInterval(timer); };
-  }, [matchesWithLiveScores]);
+  }, [selectedMatches]);
 
   const matchesWithLiveScores = useMemo(() => selectedMatches.map((match) => {
     const score = liveScores.get(match.id);
@@ -236,7 +236,7 @@ export function HomeMatchBrowser({
     );
 
     return [...priorityPlaying, ...fallback].slice(0, 5);
-  }, [selectedMatches]);
+  }, [matchesWithLiveScores]);
 
   const groupedByCountry = useMemo(() => {
     const countries = new Map<
