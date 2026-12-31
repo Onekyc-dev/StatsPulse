@@ -5,12 +5,12 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        ink: { DEFAULT: "#050b0d", 900: "#071215", 800: "#0a1518", 700: "#0f1d21" },
-        pulse: { 300: "#7bf5cf", 400: "#37e6b1", 500: "#18e6a4", 600: "#10a77b" },
-        win: "#22d18b",
-        draw: "#f5b73a",
-        loss: "#ff5c6c",
-        away: "#4c9bff"
+        ink: { DEFAULT: "#FFFFFF", 900: "#FFFFFF", 800: "#F5F6F8", 700: "#ECEEF1" },
+        pulse: { 300: "#F87171", 400: "#EF4444", 500: "#E53935", 600: "#B91C1C" },
+        win: "#16A34A",
+        draw: "#D97706",
+        loss: "#DC2626",
+        away: "#2563EB"
       },
       fontFamily: {
         sans: ["var(--font-inter)", "system-ui", "sans-serif"],
