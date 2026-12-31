@@ -63,7 +63,7 @@ function MatchRow({ match }: { match: CountryMatch }) {
       <div className="grid grid-cols-[54px_minmax(0,1fr)_40px] items-center gap-2 py-3">
         <div className="text-center">
           {match.status === "LIVE" ? (
-            <span className="text-xs font-extrabold text-loss">LIVE</span>
+            <span className="text-xs font-extrabold text-win">LIVE</span>
           ) : match.status === "FT" ? (
             <span className="text-xs font-semibold text-white/45">FT</span>
           ) : (
