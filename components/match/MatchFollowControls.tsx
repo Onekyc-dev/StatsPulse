@@ -21,6 +21,7 @@ function readArray<T>(key: string): T[] {
 
 export function MatchFollowControls({ fixtureId, home, away }: Props) {
   const [signedIn, setSignedIn] = useState(false);
+  const [userId, setUserId] = useState<string | null>(null);
   const [teams, setTeams] = useState<number[]>([]);
   const [minutes, setMinutes] = useState<number[]>([]);
   const [busy, setBusy] = useState(false);
@@ -34,6 +35,7 @@ export function MatchFollowControls({ fixtureId, home, away }: Props) {
         const { data: { user } } = await supabase.auth.getUser();
         if (!active) return;
         setSignedIn(!!user);
+        setUserId(user?.id ?? null);
         const guestTeams = readArray<number>("statspulse-favourite-team-ids");
         const guestReminders = readArray<GuestReminder>("statspulse-match-reminders");
         if (user) {
@@ -80,7 +82,7 @@ export function MatchFollowControls({ fixtureId, home, away }: Props) {
         const supabase = createClient();
         const result = exists
           ? await supabase.from("team_favourites").delete().eq("team_id", teamId)
-          : await supabase.from("team_favourites").insert({ team_id: teamId });
+          : await supabase.from("team_favourites").insert({ user_id: userId, team_id: teamId });
         if (result.error) throw result.error;
       } else {
         const next = exists ? teams.filter((id) => id !== teamId) : [...teams, teamId];
@@ -99,7 +101,7 @@ export function MatchFollowControls({ fixtureId, home, away }: Props) {
         const supabase = createClient();
         const result = exists
           ? await supabase.from("match_reminders").delete().eq("fixture_id", fixtureId).eq("minutes_before", value)
-          : await supabase.from("match_reminders").upsert({ fixture_id: fixtureId, minutes_before: value, enabled: true }, { onConflict: "user_id,fixture_id,minutes_before" });
+          : await supabase.from("match_reminders").upsert({ user_id: userId, fixture_id: fixtureId, minutes_before: value, enabled: true }, { onConflict: "user_id,fixture_id,minutes_before" });
         if (result.error) throw result.error;
       } else {
         const all = readArray<GuestReminder>("statspulse-match-reminders").filter((r) => !(r.fixtureId === fixtureId && r.minutesBefore === value));
