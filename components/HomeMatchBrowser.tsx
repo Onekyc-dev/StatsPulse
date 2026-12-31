@@ -182,7 +182,21 @@ export function HomeMatchBrowser({
   useEffect(() => {
     let active = true;
     const refresh = async () => {
-      const ids = selectedMatches.filter((match) => match.status === "LIVE").map((match) => match.id);
+      // The database can lag behind the provider around kickoff and full-time.
+      // Reconcile every fixture whose kickoff has passed recently, even when its
+      // stored status still says UPCOMING/TODAY. This is what lets a missed LIVE
+      // transition or a final whistle recover without waiting for the next sync.
+      const now = Date.now();
+      const reconciliationWindowMs = 8 * 60 * 60 * 1000;
+      const ids = selectedMatches
+        .filter((match) => {
+          const kickoff = new Date(match.kickoff).getTime();
+          const recentlyStarted = Number.isFinite(kickoff)
+            && kickoff <= now
+            && kickoff >= now - reconciliationWindowMs;
+          return recentlyStarted && match.status !== "FT" && match.status !== "OFF";
+        })
+        .map((match) => match.id);
       if (ids.length === 0) { if (active) setLiveSnapshots(new Map()); return; }
       try {
         const response = await fetch("/api/live?ids=" + ids.join(","), { cache: "no-store" });
