@@ -2,7 +2,7 @@ import { bsd } from "@/lib/bsd";
 
 export const dynamic = "force-dynamic";
 
-function summary(value: unknown) {
+function summary(value: unknown): Record<string, unknown> {
   if (Array.isArray(value)) {
     const first = value[0];
     return {
