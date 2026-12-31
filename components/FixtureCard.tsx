@@ -17,8 +17,8 @@ function TeamSide({ team }: { team: TeamView }) {
 export function StatusLabel({ match }: { match: Match }) {
   if (match.status === "LIVE") {
     return (
-      <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-loss">
-        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-loss" />
+      <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-win">
+        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-win" />
         Live
       </span>
     );
