@@ -16,20 +16,25 @@ function authHeaders(extra: Record<string, string> = {}): Record<string, string>
 }
 
 /**
- * Sends a request and retries brief platform hiccups (for example "JWT issued at future" from a clock mismatch
- * between servers, rate limits, or server errors). A genuine authentication failure is not retried.
+ * Retry one brief upstream/network failure without changing Next.js cache
+ * semantics. Network exceptions must be caught explicitly: fetch() throws for
+ * socket resets/timeouts instead of returning an HTTP response.
  */
 async function request(url: string, init: Init): Promise<Response> {
-  let res = await fetch(url, init);
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    const transient = res.status >= 500 || res.status === 429 || (res.status === 401 && (await res.clone().text()).includes("future"));
-    if (!transient) break;
-    await new Promise((r) => setTimeout(r, 300 * attempt));
-    // Preserve the original cache/revalidation policy on retries. Switching an
-    // ISR page to no-store mid-render causes Next.js static-to-dynamic errors.
-    res = await fetch(url, init);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch(url, init);
+      const transient =
+        res.status >= 500 ||
+        res.status === 429 ||
+        (res.status === 401 && (await res.clone().text()).includes("future"));
+      if (!transient || attempt === 1) return res;
+    } catch (error) {
+      if (attempt === 1) throw error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 150 * (attempt + 1)));
   }
-  return res;
+  throw new Error("Supabase request failed after retry");
 }
 
 function qs(params: Params): string {
