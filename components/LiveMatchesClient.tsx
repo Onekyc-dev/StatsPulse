@@ -14,7 +14,9 @@ export function LiveMatchesClient({ matches }: { matches: Match[] }) {
     let active = true;
     const refresh = async () => {
       try {
-        const response = await fetch("/api/live", { cache: "no-store" });
+        const ids = matches.filter((match) => match.status === "LIVE").map((match) => match.id);
+        if (ids.length === 0) { if (active) setLive([]); return; }
+        const response = await fetch("/api/live?ids=" + ids.join(","), { cache: "no-store" });
         if (!response.ok) throw new Error("Live feed unavailable");
         const data = await response.json() as { matches?: Snap[] };
         if (active) setLive((data.matches ?? []).filter((item) => item.status === "LIVE"));
@@ -30,7 +32,7 @@ export function LiveMatchesClient({ matches }: { matches: Match[] }) {
       active = false;
       window.clearInterval(timer);
     };
-  }, []);
+  }, [matches]);
 
   const byId = new Map(live.map((item) => [item.id, item]));
   const visible = matches.flatMap((match) => {
