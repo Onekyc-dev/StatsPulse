@@ -49,7 +49,12 @@ const str = (v: unknown): string => (typeof v === "string" ? v : "");
 /** Finds the list inside a paged response, or accepts a bare array. */
 export function rowsOf(data: unknown): unknown[] {
   if (Array.isArray(data)) return data;
-  if (isObj(data) && Array.isArray(data.results)) return data.results;
+  if (!isObj(data)) return [];
+  // The provider's /events/live/ endpoint uses { count, events: [...] },
+  // while other endpoints may use { results: [...] } or { data: [...] }.
+  if (Array.isArray(data.results)) return data.results;
+  if (Array.isArray(data.events)) return data.events;
+  if (Array.isArray(data.data)) return data.data;
   return [];
 }
 
