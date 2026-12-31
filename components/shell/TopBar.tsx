@@ -1,9 +1,9 @@
 import { ChevronDown, Bell } from "lucide-react";
+import Link from "next/link";
 import { InstallButton } from "@/components/InstallButton";
 import { SearchBox } from "@/components/SearchBox";
 import { MobileSearchButton } from "@/components/MobileSearchButton";
 import { MobileMenuButton } from "./MobileMenu";
-
 
 export function TopBar() {
   return (
@@ -17,20 +17,23 @@ export function TopBar() {
             </span>
           }
         />
-        
         <SearchBox variant="bar" />
         <div className="ml-auto flex items-center gap-2">
           <MobileSearchButton />
           <InstallButton variant="icon" />
-          <button
+          <Link
+            href="/notifications"
             aria-label="Notifications"
-            className="flex h-10 w-10 items-center justify-center rounded-xl text-white/70 hover:bg-white/[0.05]"
+            className="relative flex h-10 w-10 items-center justify-center rounded-xl text-white/70 hover:bg-white/[0.05]"
           >
             <Bell size={19} />
-          </button>
-          <button className="hidden rounded-xl bg-pulse-500 px-4 py-2 text-sm font-bold text-[#03100c] transition hover:bg-pulse-400 sm:block">
+          </Link>
+          <Link
+            href="/profile"
+            className="hidden rounded-xl bg-pulse-500 px-4 py-2 text-sm font-bold text-white transition hover:bg-pulse-400 sm:block"
+          >
             Sign in
-          </button>
+          </Link>
         </div>
       </div>
     </header>
