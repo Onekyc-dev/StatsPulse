@@ -397,10 +397,17 @@ export async function GET(req: Request) {
   const missing = ["BSD_API_KEY", "SUPABASE_URL", "SUPABASE_SECRET_KEY"].filter((k) => !process.env[k]);
   if (missing.length > 0) return Response.json({ error: `missing environment variables: ${missing.join(", ")}` }, { status: 500 });
 
+  const mode = url.searchParams.get("mode") ?? "daily";
+  const enabled = await loadEnabledLeagues();
+
+  // Return the enabled league IDs to the scheduled multi-league refresh.
+  if (mode === "leagues") {
+    return Response.json({ ok: true, leagues: enabled.map(({ id, name }) => ({ id, name })) });
+  }
+
   const leagueParam = url.searchParams.get("league");
   const leagueId = leagueParam ? Number(leagueParam) : PREMIER_LEAGUE_ID;
   if (!Number.isInteger(leagueId) || leagueId <= 0) return Response.json({ error: "invalid league id" }, { status: 400 });
-  const enabled = await loadEnabledLeagues();
   const league = enabled.find((l) => l.id === leagueId);
   if (!league) {
     return Response.json(
@@ -408,8 +415,6 @@ export async function GET(req: Request) {
       { status: 400 }
     );
   }
-
-  const mode = url.searchParams.get("mode") ?? "daily";
   const log: string[] = [`league: ${league.name} (id ${league.id})`];
   const now = new Date();
   const started = Date.now();
@@ -434,12 +439,12 @@ export async function GET(req: Request) {
     } else if (mode === "near") {
       const HOUR = 3600000;
       const window = await bsdList<BsdEvent>(
-        `${base}&date_from=${ymd(new Date(now.getTime() - DAY))}&date_to=${ymd(new Date(now.getTime() + DAY))}`, 200
+        `${base}&date_from=${ymd(new Date(now.getTime() - 3 * DAY))}&date_to=${ymd(new Date(now.getTime() + 10 * DAY))}`, 400
       );
       const mine = window.filter((e) => e.league_id === league.id);
       const saved = await ingest(mine, league.id);
       // Reconcile a small recent batch every 15-minute refresh, not just in the daily job.
-      await fixMissingScores(log, league.id, deadline, 14, 12);
+      await fixMissingScores(log, league.id, deadline, 14, 2);
       const active = mine.filter((e) => {
         const t = new Date(e.event_date).getTime();
         return t > now.getTime() - 3 * HOUR && t < now.getTime() + 3 * HOUR;
