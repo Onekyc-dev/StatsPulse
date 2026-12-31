@@ -15,6 +15,7 @@ export const COUNTRY_FLAGS: Record<string, string> = {
   Portugal: "🇵🇹",
   Belgium: "🇧🇪",
   Austria: "🇦🇹",
+  Australia: "🇦🇺",
   Japan: "🇯🇵",
   "South Korea": "🇰🇷",
   China: "🇨🇳",
