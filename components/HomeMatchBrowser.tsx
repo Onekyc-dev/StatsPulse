@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Bell, BellRing } from "lucide-react";
 import { Crest } from "@/components/Crest";
@@ -178,6 +178,9 @@ export function HomeMatchBrowser({
     home: number | null;
     away: number | null;
   }>>(() => new Map());
+  // Keep final provider states outside effect dependencies so a successful poll
+  // does not immediately restart the effect and issue a duplicate request.
+  const finalSnapshotIds = useRef(new Set<number>());
 
   useEffect(() => {
     let active = true;
@@ -194,8 +197,7 @@ export function HomeMatchBrowser({
           const recentlyStarted = Number.isFinite(kickoff)
             && kickoff <= now
             && kickoff >= now - reconciliationWindowMs;
-          const providerSnapshot = liveSnapshots.get(match.id);
-          const providerAlreadyFinal = providerSnapshot?.status === "FT" || providerSnapshot?.status === "OFF";
+          const providerAlreadyFinal = finalSnapshotIds.current.has(match.id);
           return recentlyStarted
             && match.status !== "FT"
             && match.status !== "OFF"
@@ -212,11 +214,14 @@ export function HomeMatchBrowser({
         if (!active) return;
         setLiveSnapshots((previous) => {
           const next = new Map(previous);
-          for (const snap of data.matches ?? []) next.set(snap.id, {
-            status: snap.status,
-            home: snap.home,
-            away: snap.away
-          });
+          for (const snap of data.matches ?? []) {
+            next.set(snap.id, {
+              status: snap.status,
+              home: snap.home,
+              away: snap.away
+            });
+            if (snap.status === "FT" || snap.status === "OFF") finalSnapshotIds.current.add(snap.id);
+          }
           return next;
         });
       } catch { /* Keep the last successful provider snapshot. */ }
@@ -224,7 +229,7 @@ export function HomeMatchBrowser({
     void refresh();
     const timer = window.setInterval(() => void refresh(), 10000);
     return () => { active = false; window.clearInterval(timer); };
-  }, [selectedMatches, liveSnapshots]);
+  }, [selectedMatches]);
 
   const matchesWithLiveScores = useMemo<CountryMatch[]>(() => selectedMatches.map((match) => {
     const snap = liveSnapshots.get(match.id);
