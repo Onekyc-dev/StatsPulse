@@ -11,6 +11,7 @@ export function FavouritesManager() {
   const [leagues, setLeagues] = useState<League[]>([]);
   const [selected, setSelected] = useState<number[]>([]);
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
+  const [userId, setUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [query, setQuery] = useState("");
@@ -27,6 +28,7 @@ export function FavouritesManager() {
         ]);
         if (!active) return;
         setSignedIn(!!user);
+        setUserId(user?.id ?? null);
         const leagueData = await leagueResponse.json() as { leagues?: League[] };
         setLeagues(leagueData.leagues ?? []);
         if (user) {
@@ -62,7 +64,7 @@ export function FavouritesManager() {
         if (error) throw error;
         setSelected((current) => current.filter((id) => id !== leagueId));
       } else {
-        const { error } = await supabase.from("league_favourites").insert({ league_id: leagueId });
+        const { error } = await supabase.from("league_favourites").insert({ user_id: userId, league_id: leagueId });
         if (error) throw error;
         setSelected((current) => [...current, leagueId]);
       }
