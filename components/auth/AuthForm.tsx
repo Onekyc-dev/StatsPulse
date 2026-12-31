@@ -30,7 +30,7 @@ export function AuthForm() {
           password,
           options: {
             data: { full_name: name.trim() },
-            emailRedirectTo: `${window.location.origin}/auth/callback`
+            emailRedirectTo: "https://statspulse-one-kyc.vercel.app/auth/callback"
           }
         });
         if (error) throw error;
