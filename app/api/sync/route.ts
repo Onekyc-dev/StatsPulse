@@ -344,14 +344,51 @@ async function backtest(leagueId: number) {
 }
 
 async function fixMissingScores(log: string[], leagueId: number, deadline: number, recentDays?: number, maxChecks = 200): Promise<void> {
-  const stale = await dbSelect<{ id: number; home_score: number | null; away_score: number | null }>("fixtures", {
-    select: "id,home_score,away_score",
-    league_id: `eq.${leagueId}`,
-    status: "eq.finished",
-    ...(recentDays ? { kickoff: `gte.${new Date(Date.now() - recentDays * DAY).toISOString()}` } : { or: "(home_score.is.null,away_score.is.null)" }),
-    order: "kickoff.desc",
-    limit: String(maxChecks)
-  });
+  type ScoreCandidate = { id: number; home_score: number | null; away_score: number | null };
+  let stale: ScoreCandidate[];
+
+  if (recentDays) {
+    // Prioritise fixtures that actually have a missing score. Rotate through the
+    // candidate list every 15-minute refresh so one provider record that is still
+    // incomplete cannot permanently block older missing results in the league.
+    const missing = await dbSelectAll<ScoreCandidate>("fixtures", {
+      select: "id,home_score,away_score",
+      league_id: `eq.${leagueId}`,
+      status: "eq.finished",
+      kickoff: `gte.${new Date(Date.now() - recentDays * DAY).toISOString()}`,
+      or: "(home_score.is.null,away_score.is.null)",
+      order: "kickoff.asc,id.asc"
+    });
+    if (missing.length > 0) {
+      const slot = Math.floor(Date.now() / (15 * 60 * 1000));
+      const start = (slot * maxChecks) % missing.length;
+      stale = Array.from(
+        { length: Math.min(maxChecks, missing.length) },
+        (_, i) => missing[(start + i) % missing.length]
+      );
+    } else {
+      // With no missing scores, still spot-check the two latest results for a
+      // correction that the provider's list feed may not have surfaced yet.
+      stale = await dbSelect<ScoreCandidate>("fixtures", {
+        select: "id,home_score,away_score",
+        league_id: `eq.${leagueId}`,
+        status: "eq.finished",
+        kickoff: `gte.${new Date(Date.now() - recentDays * DAY).toISOString()}`,
+        order: "kickoff.desc",
+        limit: String(Math.min(maxChecks, 2))
+      });
+    }
+  } else {
+    stale = await dbSelect<ScoreCandidate>("fixtures", {
+      select: "id,home_score,away_score",
+      league_id: `eq.${leagueId}`,
+      status: "eq.finished",
+      or: "(home_score.is.null,away_score.is.null)",
+      order: "kickoff.asc,id.asc",
+      limit: String(maxChecks)
+    });
+  }
+
   if (stale.length === 0) {
     log.push("no finished matches need score reconciliation");
     return;
@@ -367,8 +404,8 @@ async function fixMissingScores(log: string[], leagueId: number, deadline: numbe
       return;
     }
     try {
-      // Re-read provider detail even when a score is already stored: list-feed
-      // scores can lag behind the authoritative event record after full time.
+      // Re-read provider detail for missing scores and for the recent spot-check:
+      // list-feed scores can lag behind the authoritative event record after full time.
       const e = await bsd<BsdEvent>(`/events/${f.id}/`);
       if (e && e.home_score !== null && e.away_score !== null) {
         if (f.home_score !== e.home_score || f.away_score !== e.away_score) {
