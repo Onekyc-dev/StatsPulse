@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Radio } from "lucide-react";
+import { Crest } from "@/components/Crest";
 
 type LiveItem = {
   id: number;
   home_team: string;
   away_team: string;
+  home_team_id: number | null;
+  away_team_id: number | null;
   competition: string;
   event_date: string | null;
   round_number: number | null;
@@ -81,12 +83,18 @@ export function LiveMatchesClient() {
               {match.snap.label || "LIVE"}
             </span>
           </div>
-          <div className="mt-5 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-            <div className="min-w-0 text-center text-sm font-semibold">{match.home_team}</div>
-            <div className="px-2 font-display text-2xl font-extrabold leading-none tabular-nums">
+          <div className="mt-5 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
+            <div className="flex min-w-0 flex-col items-center gap-2 text-center">
+              <Crest short={match.home_team.slice(0, 3).toUpperCase()} color="#5b6b73" size={34} teamId={match.home_team_id ?? undefined} name={match.home_team} />
+              <span className="w-full truncate text-xs font-semibold sm:text-sm">{match.home_team}</span>
+            </div>
+            <div className="px-1 font-display text-2xl font-extrabold leading-none tabular-nums sm:text-3xl">
               {match.snap.home ?? "–"}–{match.snap.away ?? "–"}
             </div>
-            <div className="min-w-0 text-center text-sm font-semibold">{match.away_team}</div>
+            <div className="flex min-w-0 flex-col items-center gap-2 text-center">
+              <Crest short={match.away_team.slice(0, 3).toUpperCase()} color="#5b6b73" size={34} teamId={match.away_team_id ?? undefined} name={match.away_team} />
+              <span className="w-full truncate text-xs font-semibold sm:text-sm">{match.away_team}</span>
+            </div>
           </div>
           {match.round_number ? <p className="mt-4 text-center text-[11px] text-white/40">Matchday {match.round_number}</p> : null}
         </article>
