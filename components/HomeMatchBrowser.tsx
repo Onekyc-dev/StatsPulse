@@ -7,6 +7,7 @@ import { Crest } from "@/components/Crest";
 import { DateStrip } from "@/components/DateStrip";
 import { flagFor } from "@/lib/countries";
 import type { Match } from "@/lib/types";
+import { createClient } from "@/lib/supabase/client";
 
 type CountryMatch = Match & {
   country: string;
@@ -219,6 +220,32 @@ export function HomeMatchBrowser({
     };
   }), [selectedMatches, liveSnapshots]);
 
+  const [favouriteCompetitionNames, setFavouriteCompetitionNames] = useState<string[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    async function loadFavouriteCompetitions() {
+      try {
+        const supabase = createClient();
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) { if (active) setFavouriteCompetitionNames([]); return; }
+        const [{ data, error }, leagueResponse] = await Promise.all([
+          supabase.from("league_favourites").select("league_id"),
+          fetch("/api/leagues", { cache: "no-store" })
+        ]);
+        if (error) throw error;
+        const leagueData = await leagueResponse.json() as { leagues?: Array<{ id: number; name: string }> };
+        const favouriteIds = new Set((data ?? []).map((row) => row.league_id as number));
+        const names = (leagueData.leagues ?? []).filter((league) => favouriteIds.has(league.id)).map((league) => league.name.trim().toLowerCase());
+        if (active) setFavouriteCompetitionNames(names);
+      } catch {
+        if (active) setFavouriteCompetitionNames([]);
+      }
+    }
+    void loadFavouriteCompetitions();
+    return () => { active = false; };
+  }, []);
+
   const visibleCompetitions = useMemo(() => {
     const competitionMap = new Map<string, CountryMatch[]>();
 
@@ -245,16 +272,24 @@ export function HomeMatchBrowser({
       }
     );
 
-    const priorityPlaying = competitions.filter(
-      ([name]) => getCompetitionPriority(name) < PRIORITY_LEAGUES.length
+    const favouritePlaying = competitions.filter(
+      ([name]) => favouriteCompetitionNames.includes(name.trim().toLowerCase())
+    );
+
+    const defaultPlaying = competitions.filter(
+      ([name]) =>
+        !favouriteCompetitionNames.includes(name.trim().toLowerCase()) &&
+        getCompetitionPriority(name) < PRIORITY_LEAGUES.length
     );
 
     const fallback = competitions.filter(
-      ([name]) => getCompetitionPriority(name) >= PRIORITY_LEAGUES.length
+      ([name]) =>
+        !favouriteCompetitionNames.includes(name.trim().toLowerCase()) &&
+        getCompetitionPriority(name) >= PRIORITY_LEAGUES.length
     );
 
-    return [...priorityPlaying, ...fallback].slice(0, 5);
-  }, [matchesWithLiveScores]);
+    return [...favouritePlaying, ...defaultPlaying, ...fallback].slice(0, 5);
+  }, [matchesWithLiveScores, favouriteCompetitionNames]);
 
   const groupedByCountry = useMemo(() => {
     const countries = new Map<
