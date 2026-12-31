@@ -13,6 +13,7 @@ const CACHE = 15;
 
 type FixtureRow = {
   id: number;
+  league_id?: number;
   round_number: number | null;
   kickoff: string;
   status: string;
@@ -253,14 +254,26 @@ export async function loadMatch(
   leagueName = "Premier League"
 ): Promise<{ match: Match | null; h2h: H2H | null; error: string | null }> {
   try {
-    const rows = await dbSelect<FixtureRow>("fixtures", { select: FIXTURE_COLS, id: `eq.${id}` }, { revalidate: CACHE });
+    // Resolve the competition from the fixture itself. Never assume the
+    // Premier League for a match opened from another competition.
+    const rows = await dbSelect<FixtureRow>("fixtures", { select: `${FIXTURE_COLS},league_id`, id: `eq.${id}` }, { revalidate: CACHE });
     if (rows.length === 0) return { match: null, h2h: null, error: null };
-    const teamIds = [rows[0].home_team_id, rows[0].away_team_id];
-    const ctx = await loadContext([id], true, leagueId, teamIds);
-    const match = buildMatch(rows[0], ctx, new Date(), leagueName);
-    await addLineupIntelligence(match, rows[0], ctx);
-    match.timeline = await loadTimeline(match);
-    return { match, h2h: await loadH2H(id), error: null };
+    const actualLeagueId = rows[0].league_id ?? leagueId;
+    const [leagueRows, ctx] = await Promise.all([
+      rows[0].league_id
+        ? dbSelect<{ id: number; name: string }>("leagues", { select: "id,name", id: `eq.${actualLeagueId}` }, { revalidate: 300 })
+        : Promise.resolve([] as { id: number; name: string }[]),
+      loadContext([id], true, actualLeagueId, [rows[0].home_team_id, rows[0].away_team_id])
+    ]);
+    const actualLeagueName = leagueRows[0]?.name ?? leagueName;
+    const match = buildMatch(rows[0], ctx, new Date(), actualLeagueName);
+    const [ , timeline, h2h ] = await Promise.all([
+      addLineupIntelligence(match, rows[0], ctx),
+      loadTimeline(match),
+      loadH2H(id)
+    ]);
+    match.timeline = timeline;
+    return { match, h2h, error: null };
   } catch (e) {
     return { match: null, h2h: null, error: e instanceof Error ? e.message : String(e) };
   }
