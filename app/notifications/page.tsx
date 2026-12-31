@@ -1,13 +1,10 @@
 import type { Metadata } from "next";
-import { Bell, CalendarClock, Goal, Radio } from "lucide-react";
+import { Bell } from "lucide-react";
+import { NotificationInbox } from "@/components/notifications/NotificationInbox";
 
 export const metadata: Metadata = { title: "Notifications" };
 
-const types = [
-  { icon: Goal, title: "Goals and match events", description: "Updates from teams and competitions you follow." },
-  { icon: CalendarClock, title: "Match reminders", description: "Reminders before your selected matches begin." },
-  { icon: Radio, title: "Live match updates", description: "Important live developments and full-time results." },
-];
+
 
 export default function NotificationsPage() {
   return (
@@ -19,19 +16,7 @@ export default function NotificationsPage() {
           <p className="mt-0.5 text-sm text-gray-500">Match alerts and updates that matter to you.</p>
         </div>
       </div>
-      <section className="mt-6 rounded-2xl border border-gray-200 bg-white p-6">
-        <h2 className="font-semibold text-gray-900">Your notification centre</h2>
-        <p className="mt-2 text-sm leading-6 text-gray-600">Your notifications will appear here when the alert system is enabled for your account.</p>
-      </section>
-      <section className="mt-5 grid gap-3 sm:grid-cols-3">
-        {types.map(({ icon: Icon, title, description }) => (
-          <div key={title} className="rounded-2xl border border-gray-200 bg-white p-4">
-            <Icon size={20} className="text-[#E53935]" />
-            <h3 className="mt-3 text-sm font-semibold text-gray-900">{title}</h3>
-            <p className="mt-1 text-xs leading-5 text-gray-500">{description}</p>
-          </div>
-        ))}
-      </section>
+      <div className="mt-6"><NotificationInbox /></div>
     </main>
   );
 }
