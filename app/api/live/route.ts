@@ -1,5 +1,4 @@
 import { bsd } from "@/lib/bsd";
-import { loadEnabledLeagues } from "@/lib/leagues";
 import { rowsOf, snapFromRaw, type LiveSnap } from "@/lib/live";
 
 export const dynamic = "force-dynamic";
@@ -11,6 +10,7 @@ type ProviderEvent = {
   away_team_id: number | null;
   home_team: string;
   away_team: string;
+  league_name: string;
   event_date: string | null;
   round_number: number | null;
   snap: LiveSnap;
@@ -35,6 +35,7 @@ function eventFromRaw(raw: unknown, fromLiveList: boolean): ProviderEvent | null
     away_team_id: Number.isInteger(awayId) && awayId > 0 ? awayId : null,
     home_team: typeof home === "string" ? home : String(obj(home).name ?? "Home"),
     away_team: typeof away === "string" ? away : String(obj(away).name ?? "Away"),
+    league_name: typeof r.league_name === "string" ? r.league_name : "",
     event_date: typeof r.event_date === "string" ? r.event_date : null,
     round_number: Number.isInteger(Number(r.round_number)) ? Number(r.round_number) : null,
     snap
@@ -62,14 +63,12 @@ export async function GET(req: Request) {
   const live = await liveMap();
   const matches: LiveSnap[] = [];
   const liveMatches: Array<ProviderEvent & { competition: string }> = [];
-  const leagues = await loadEnabledLeagues();
-  const leagueNames = new Map(leagues.map((league) => [league.id, league.name]));
 
   if (ids.length === 0) {
     for (const event of live.values()) {
       matches.push(event.snap);
       if (event.snap.status === "LIVE") {
-        liveMatches.push({ ...event, competition: leagueNames.get(event.league_id ?? -1) ?? "Football" });
+        liveMatches.push({ ...event, competition: event.league_name || "Football" });
       }
     }
   } else {
