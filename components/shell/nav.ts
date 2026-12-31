@@ -1,14 +1,4 @@
-
-import {
-  Home,
-  Radio,
-  Shield,
-  Star,
-  Target,
-  Trophy,
-  User,
-  type LucideIcon,
-} from "lucide-react";
+import { Home, Radio, Star, Target, User, type LucideIcon } from "lucide-react";
 
 export const navItems: {
   name: string;
@@ -17,12 +7,10 @@ export const navItems: {
   bottom: boolean;
 }[] = [
   { name: "Home", href: "/", icon: Home, bottom: true },
-  { name: "Live", href: "/live", icon: Radio, bottom: true },
-  { name: "Table", href: "/table", icon: Trophy, bottom: false },
-  { name: "Predictions", href: "/predictions", icon: Target, bottom: true },
-  { name: "Teams", href: "/teams", icon: Shield, bottom: false },
-  { name: "Players", href: "/players", icon: User, bottom: false },
   { name: "Favourites", href: "/favourites", icon: Star, bottom: true },
+  { name: "Live", href: "/live", icon: Radio, bottom: true },
+  { name: "Predictions", href: "/predictions", icon: Target, bottom: true },
+  { name: "Profile", href: "/profile", icon: User, bottom: true },
 ];
 
 export const leagues: {
@@ -39,9 +27,5 @@ export const leagues: {
 
 export function isActive(href: string, pathname: string): boolean {
   if (href === "/") return pathname === "/";
-  if (href === "/teams") return pathname.startsWith("/team");
-  if (href === "/live" || href === "/favourites") {
-    return pathname === href || pathname.startsWith(`${href}/`);
-  }
   return pathname === href || pathname.startsWith(`${href}/`);
 }
