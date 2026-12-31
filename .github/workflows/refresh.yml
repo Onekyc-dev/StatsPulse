@@ -1,6 +1,11 @@
 name: StatPulse refresh
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/refresh.yml"
   schedule:
     - cron: "*/15 * * * *"
   workflow_dispatch:
