@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Bell, BellRing } from "lucide-react";
 import { Crest } from "@/components/Crest";
 import { DateStrip } from "@/components/DateStrip";
+import { flagFor } from "@/lib/countries";
 import type { Match } from "@/lib/types";
 
 type CountryMatch = Match & {
@@ -246,8 +247,9 @@ export function HomeMatchBrowser({
         groupedByCountry.map(({ country, groups, count }) => (
           <section key={country} className="min-w-0">
             <div className="flex items-center justify-between border-b border-white/[0.1] pb-2">
-              <h2 className="font-display text-base font-extrabold text-white">
-                {country}
+              <h2 className="flex min-w-0 items-center gap-2 font-display text-base font-extrabold text-white">
+                <span aria-hidden="true" className="shrink-0 text-lg">{flagFor(country)}</span>
+                <span className="truncate">{country}</span>
               </h2>
               <span className="text-sm font-bold text-pulse-500">{count}</span>
             </div>
