@@ -25,9 +25,9 @@ async function request(url: string, init: Init): Promise<Response> {
     const transient = res.status >= 500 || res.status === 429 || (res.status === 401 && (await res.clone().text()).includes("future"));
     if (!transient) break;
     await new Promise((r) => setTimeout(r, 300 * attempt));
-    const retry: Init = { ...init, cache: "no-store" };
-    delete retry.next;
-    res = await fetch(url, retry);
+    // Preserve the original cache/revalidation policy on retries. Switching an
+    // ISR page to no-store mid-render causes Next.js static-to-dynamic errors.
+    res = await fetch(url, init);
   }
   return res;
 }
