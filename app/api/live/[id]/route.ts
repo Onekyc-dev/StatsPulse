@@ -21,7 +21,9 @@ export async function GET(_req: Request, { params }: Ctx) {
 
   const [detail, live, incidents, stats] = await Promise.all([
     safe(bsd<unknown>(`/events/${id}/`, { revalidate: 10 })),
-    safe(bsd<unknown>(`/events/live/?league_id=1&limit=50`, { revalidate: 10 })),
+    // Use the provider's all-leagues live feed; filtering to league 1
+    // made Match Centre clocks stale for live matches in every other league.
+    safe(bsd<unknown>("/events/live/", { revalidate: 10 })),
     safe(bsd<unknown>(`/events/${id}/incidents/`, { revalidate: 10 })),
     safe(bsd<unknown>(`/events/${id}/stats/`, { revalidate: 10 }))
   ]);
