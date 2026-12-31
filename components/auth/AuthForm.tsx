@@ -75,7 +75,7 @@ export function AuthForm() {
       const { error: authError } = await supabase.auth.verifyOtp({
         email: email.trim(),
         token: code.trim(),
-        type: "signup"
+        type: "email"
       });
       if (authError) throw authError;
       goToApp();
@@ -92,7 +92,7 @@ export function AuthForm() {
         <div className="mb-5 flex h-11 w-11 items-center justify-center rounded-2xl bg-[#E53935] text-xl font-black">S</div>
         <p className="text-xs font-bold uppercase tracking-[0.2em] text-white/55">STATSPULSE ACCOUNT</p>
         <h1 className="mt-2 text-2xl font-bold tracking-tight">{step === "verify" ? "Verify your email" : step === "success" ? "You're all set" : mode === "signin" ? "Welcome back" : "Join StatsPulse"}</h1>
-        <p className="mt-2 max-w-sm text-sm leading-6 text-white/65">{step === "verify" ? "Open the confirmation email and tap its verification link. If your email contains a six-digit code instead, enter it below." : step === "success" ? "Your account is ready." : "Sign in to keep your favourites and preferences with you."}</p>
+        <p className="mt-2 max-w-sm text-sm leading-6 text-white/65">{step === "verify" ? "Enter the six-digit verification code sent to your email address. StatsPulse does not ask you to click a confirmation link." : step === "success" ? "Your account is ready." : "Sign in to keep your favourites and preferences with you."}</p>
       </div>
 
       <div className="p-5 sm:p-8">
@@ -103,7 +103,7 @@ export function AuthForm() {
           </div>
         ) : step === "verify" ? (
           <form onSubmit={verifyCode} className="space-y-5">
-            <div className="rounded-2xl bg-gray-50 p-4 text-sm text-gray-600">We sent a confirmation email to <strong className="text-gray-900">{email}</strong>. Tap its verification link to finish. If the email shows a six-digit code instead, enter that code below.</div>
+            <div className="rounded-2xl bg-gray-50 p-4 text-sm text-gray-600">We sent a six-digit verification code to <strong className="text-gray-900">{email}</strong>. Enter the code below to verify your account.</div>
             <label className="block text-sm font-semibold text-gray-700">6-digit verification code
               <input value={code} onChange={(e) => setCode(e.target.value.replace(/\\D/g, "").slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required placeholder="000000" className="mt-2 w-full rounded-2xl border border-gray-300 px-4 py-4 text-center text-2xl font-bold tracking-[0.5em] outline-none focus:border-[#E53935] focus:ring-4 focus:ring-red-50" />
             </label>
