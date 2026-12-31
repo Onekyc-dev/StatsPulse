@@ -182,7 +182,7 @@ export function HomeMatchBrowser({
   useEffect(() => {
     let active = true;
     const refresh = async () => {
-      const ids = selectedMatches.map((match) => match.id);
+      const ids = selectedMatches.filter((match) => match.status === "LIVE").map((match) => match.id);
       if (ids.length === 0) { if (active) setLiveSnapshots(new Map()); return; }
       try {
         const response = await fetch("/api/live?ids=" + ids.join(","), { cache: "no-store" });
