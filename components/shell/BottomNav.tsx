@@ -10,7 +10,7 @@ export function BottomNav() {
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-50 border-t border-white/[0.08] bg-[#050b0d]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-50 border-t border-gray-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden"
     >
       <ul className="mx-auto grid max-w-md grid-cols-4">
         {navItems.filter((item) => item.bottom).map((item) => {
@@ -22,7 +22,7 @@ export function BottomNav() {
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 className={`relative flex flex-col items-center gap-1 py-2.5 text-[10.5px] font-medium ${
-                  active ? "text-pulse-500" : "text-white/50"
+                  active ? "text-pulse-500" : "text-gray-500"
                 }`}
               >
                 {active && <span className="absolute inset-x-6 top-0 h-[2px] rounded-full bg-pulse-500" />}
