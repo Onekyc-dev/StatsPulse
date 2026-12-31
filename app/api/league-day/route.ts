@@ -19,11 +19,20 @@ export async function GET(req: NextRequest) {
   if (!leagueId) return NextResponse.json({ error: "league required" }, { status: 400 });
 
   const dateParam = req.nextUrl.searchParams.get("date");
-  const day = dateParam ? new Date(dateParam) : new Date();
-  const from = new Date(day);
-  from.setHours(0, 0, 0, 0);
-  const to = new Date(day);
-  to.setHours(23, 59, 59, 999);
+  const tzOffset = Number(req.nextUrl.searchParams.get("tzOffset") ?? "0");
+  if (!Number.isFinite(tzOffset) || Math.abs(tzOffset) > 14 * 60) {
+    return NextResponse.json({ error: "invalid timezone offset" }, { status: 400 });
+  }
+
+  // Interpret the selected calendar date in the browser's local timezone,
+  // then convert its day boundaries to UTC for the database query.
+  const dayKey = dateParam ?? new Date().toISOString().slice(0, 10);
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(dayKey)) {
+    return NextResponse.json({ error: "invalid date" }, { status: 400 });
+  }
+  const [year, month, date] = dayKey.split("-").map(Number);
+  const from = new Date(Date.UTC(year, month - 1, date) + tzOffset * 60_000);
+  const to = new Date(from.getTime() + 86_400_000 - 1);
 
   try {
     const rows = await dbSelect<FixtureRow>(
@@ -35,7 +44,7 @@ export async function GET(req: NextRequest) {
         order: "kickoff.asc",
         limit: "100"
       },
-      { revalidate: 60 }
+      { revalidate: 15 }
     );
     const teamIds = Array.from(new Set(rows.flatMap((f) => [f.home_team_id, f.away_team_id])));
     const teams = teamIds.length
