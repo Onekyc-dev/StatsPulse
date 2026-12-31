@@ -1,30 +1,49 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { FixtureCard } from "@/components/FixtureCard";
-import type { Match } from "@/lib/types";
+import { Radio } from "lucide-react";
 
-type Snap = { id: number; status: "LIVE" | "FT" | "UPCOMING" | "OFF"; home: number | null; away: number | null };
+type LiveItem = {
+  id: number;
+  home_team: string;
+  away_team: string;
+  competition: string;
+  event_date: string | null;
+  round_number: number | null;
+  snap: {
+    status: "LIVE" | "FT" | "UPCOMING" | "OFF";
+    minute: number | null;
+    label: string;
+    home: number | null;
+    away: number | null;
+  };
+};
 
-export function LiveMatchesClient({ matches }: { matches: Match[] }) {
-  const [live, setLive] = useState<Snap[]>([]);
+export function LiveMatchesClient() {
+  const [live, setLive] = useState<LiveItem[]>([]);
   const [checked, setChecked] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let active = true;
+    let busy = false;
     const refresh = async () => {
+      if (busy) return;
+      busy = true;
       try {
-        // Discover the provider's complete live list on every poll. Do not limit
-        // discovery to fixtures that the database has already labelled LIVE:
-        // a delayed fixture sync must not hide an otherwise live match.
-        const ids = matches.map((match) => match.id).slice(0, 50);
-        const response = await fetch(`/api/live?ids=${ids.join(",")}`, { cache: "no-store" });
+        // No database fixture IDs are supplied: the provider's global live
+        // feed independently discovers every live event across competitions.
+        const response = await fetch("/api/live", { cache: "no-store" });
         if (!response.ok) throw new Error("Live feed unavailable");
-        const data = await response.json() as { matches?: Snap[] };
-        if (active) setLive((data.matches ?? []).filter((item) => item.status === "LIVE"));
+        const data = await response.json() as { liveMatches?: LiveItem[] };
+        if (active) {
+          setLive((data.liveMatches ?? []).filter((item) => item.snap.status === "LIVE"));
+          setFailed(false);
+        }
       } catch {
-        // Keep the last successful live snapshot on transient network errors.
+        if (active) setFailed(true);
       } finally {
+        busy = false;
         if (active) setChecked(true);
       }
     };
@@ -36,27 +55,42 @@ export function LiveMatchesClient({ matches }: { matches: Match[] }) {
     };
   }, []);
 
-  const byId = new Map(live.map((item) => [item.id, item]));
-  const visible = matches.flatMap((match) => {
-    const snap = byId.get(match.id);
-    if (!snap) return [];
-    return [{
-      ...match,
-      status: "LIVE" as const,
-      score: snap.home !== null && snap.away !== null
-        ? { home: snap.home, away: snap.away }
-        : match.score
-    }];
-  });
+  if (!checked) {
+    return <div className="card mt-6 px-6 py-10 text-center text-sm text-white/55">Checking live scores…</div>;
+  }
 
-  if (!checked) return <div className="card mt-6 px-6 py-10 text-center text-sm text-white/55">Checking live scores…</div>;
-  if (visible.length === 0) {
+  if (live.length === 0) {
     return (
       <div className="card mt-6 px-6 py-10 text-center">
-        <p className="font-semibold text-white">No matches are live right now.</p>
-        <p className="mt-1 text-sm text-white/50">This page checks the provider's complete live feed automatically every 10 seconds.</p>
+        <p className="font-semibold text-white">{failed ? "Live scores are temporarily unavailable." : "No matches are live right now."}</p>
+        <p className="mt-1 text-sm text-white/50">
+          {failed ? "StatsPulse will retry automatically." : "The provider's live feed is checked automatically every 10 seconds."}
+        </p>
       </div>
     );
   }
-  return <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{visible.map((match) => <FixtureCard key={match.id} match={match} />)}</div>;
+
+  return (
+    <div className="mt-6 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+      {live.map((match) => (
+        <article key={match.id} className="card overflow-hidden p-4">
+          <div className="flex items-center justify-between gap-3 text-[11px] text-white/50">
+            <span className="truncate">{match.competition}</span>
+            <span className="inline-flex shrink-0 items-center gap-1.5 font-bold text-win">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-win" />
+              {match.snap.label || "LIVE"}
+            </span>
+          </div>
+          <div className="mt-5 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+            <div className="min-w-0 text-center text-sm font-semibold">{match.home_team}</div>
+            <div className="px-2 font-display text-2xl font-extrabold leading-none tabular-nums">
+              {match.snap.home ?? "–"}–{match.snap.away ?? "–"}
+            </div>
+            <div className="min-w-0 text-center text-sm font-semibold">{match.away_team}</div>
+          </div>
+          {match.round_number ? <p className="mt-4 text-center text-[11px] text-white/40">Matchday {match.round_number}</p> : null}
+        </article>
+      ))}
+    </div>
+  );
 }
