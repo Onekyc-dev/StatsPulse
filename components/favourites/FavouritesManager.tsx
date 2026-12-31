@@ -16,6 +16,7 @@ export function FavouritesManager() {
   const [busyId, setBusyId] = useState<number | null>(null);
   const [query, setQuery] = useState("");
   const [message, setMessage] = useState("");
+  const guestKey = "statspulse-favourite-league-ids";
 
   useEffect(() => {
     let active = true;
@@ -31,11 +32,23 @@ export function FavouritesManager() {
         setUserId(user?.id ?? null);
         const leagueData = await leagueResponse.json() as { leagues?: League[] };
         setLeagues(leagueData.leagues ?? []);
+        let guestIds: number[] = [];
+        try {
+          const stored = JSON.parse(localStorage.getItem(guestKey) ?? "[]");
+          if (Array.isArray(stored)) guestIds = stored.filter((id): id is number => Number.isInteger(id));
+        } catch { /* Ignore malformed guest preferences. */ }
         if (user) {
           const { data, error } = await supabase.from("league_favourites").select("league_id");
           if (error) throw error;
-          if (active) setSelected((data ?? []).map((row) => row.league_id as number));
-        }
+          const accountIds = (data ?? []).map((row) => row.league_id as number);
+          const merged = Array.from(new Set([...accountIds, ...guestIds]));
+          if (guestIds.length) {
+            const { error: mergeError } = await supabase.from("league_favourites").upsert(guestIds.map((league_id) => ({ user_id: user.id, league_id })), { onConflict: "user_id,league_id", ignoreDuplicates: true });
+            if (mergeError) throw mergeError;
+            localStorage.removeItem(guestKey);
+          }
+          if (active) setSelected(merged);
+        } else if (active) setSelected(guestIds);
       } catch (error) {
         if (active) setMessage(error instanceof Error ? error.message : "Could not load favourites.");
       } finally {
@@ -59,7 +72,11 @@ export function FavouritesManager() {
     try {
       const supabase = createClient();
       const exists = selected.includes(leagueId);
-      if (exists) {
+      if (!signedIn) {
+        const next = exists ? selected.filter((id) => id !== leagueId) : [...selected, leagueId];
+        localStorage.setItem(guestKey, JSON.stringify(next));
+        setSelected(next);
+      } else if (exists) {
         const { error } = await supabase.from("league_favourites").delete().eq("league_id", leagueId);
         if (error) throw error;
         setSelected((current) => current.filter((id) => id !== leagueId));
@@ -76,14 +93,13 @@ export function FavouritesManager() {
   }
 
   if (loading) return <div className="flex items-center gap-2 rounded-2xl border border-gray-200 bg-white p-6 text-sm text-gray-500"><LoaderCircle className="animate-spin" size={17} /> Loading your competitions…</div>;
-  if (!signedIn) return <section className="rounded-2xl border border-gray-200 bg-white p-6"><h2 className="font-semibold text-gray-900">Sign in to save your favourites</h2><p className="mt-2 text-sm leading-6 text-gray-600">Your selected leagues will be stored securely in your StatsPulse account and follow you across devices.</p><Link href="/login" className="mt-4 inline-flex rounded-xl bg-[#E53935] px-4 py-2.5 text-sm font-bold text-white">Sign in or create account</Link></section>;
-
   return (
     <section className="space-y-4">
       <div className="rounded-2xl border border-gray-200 bg-white p-4">
-        <div className="flex items-center justify-between gap-3"><div><h2 className="font-semibold text-gray-900">Your favourite competitions</h2><p className="mt-1 text-xs text-gray-500">{selected.length} saved · Synced to your account</p></div><Star className="text-[#E53935]" size={21} /></div>
+        <div className="flex items-center justify-between gap-3"><div><h2 className="font-semibold text-gray-900">Your favourite competitions</h2><p className="mt-1 text-xs text-gray-500">{selected.length} saved · {signedIn ? "Synced to your account" : "Saved on this device"}</p></div><Star className="text-[#E53935]" size={21} /></div>
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search leagues or countries" className="mt-4 w-full rounded-xl border border-gray-300 px-3 py-3 text-sm outline-none focus:border-[#E53935]" />
       </div>
+      {!signedIn && <p className="rounded-xl bg-gray-50 p-3 text-sm leading-5 text-gray-600">You can follow competitions without an account. <Link href="/login" className="font-semibold text-[#E53935]">Sign in</Link> later if you want to sync favourites across devices.</p>}
       {message && <p role="status" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{message}</p>}
       {groups.map(([country, entries]) => (
         <div key={country} className="overflow-hidden rounded-2xl border border-gray-200 bg-white">
