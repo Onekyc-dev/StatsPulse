@@ -149,16 +149,6 @@ return (
         (league) => data[league.id] === "error"
       );
 
-      // Hide countries only after all their leagues loaded
-      // successfully and confirmed there are no fixtures.
-      const allLoaded =
-        !isLoading &&
-        !hasError;
-
-      if (allLoaded && matchCount === 0) {
-        return null;
-      }
-
       return (
         <div key={country} className="panel overflow-hidden">
           <button
