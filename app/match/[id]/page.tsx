@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cache } from "react";
 import { notFound } from "next/navigation";
 import { DataNotice } from "@/components/DataNotice";
 import { MatchHero } from "@/components/match/MatchHero";
@@ -11,6 +12,10 @@ export const revalidate = 60;
 
 type Props = { params: Promise<{ id: string }> };
 
+// Metadata and the page both need the same match. Memoize the complete loader
+// so one request doesn't repeat its database reads and derived calculations.
+const getMatch = cache(loadMatch);
+
 function idFromSlug(slug: string): number {
   const last = slug.split("-").pop() ?? "";
   return /^\d+$/.test(last) ? Number(last) : NaN;
@@ -20,7 +25,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
   const n = idFromSlug(id);
   if (Number.isNaN(n)) return { title: "Match not found" };
-  const { match } = await loadMatch(n);
+  const { match } = await getMatch(n);
   return { title: match ? `${match.home.name} v ${match.away.name}` : "Match" };
 }
 
@@ -29,7 +34,7 @@ export default async function MatchPage({ params }: Props) {
   const n = idFromSlug(id);
   if (Number.isNaN(n)) notFound();
 
-  const [{ match, h2h, error }, stats] = await Promise.all([loadMatch(n), loadModelStats()]);
+  const [{ match, h2h, error }, stats] = await Promise.all([getMatch(n), loadModelStats()]);
   if (error) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-8">
