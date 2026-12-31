@@ -14,9 +14,10 @@ export function LiveMatchesClient({ matches }: { matches: Match[] }) {
     let active = true;
     const refresh = async () => {
       try {
-        const ids = matches.filter((match) => match.status === "LIVE").map((match) => match.id);
-        if (ids.length === 0) { if (active) setLive([]); return; }
-        const response = await fetch("/api/live?ids=" + ids.join(","), { cache: "no-store" });
+        // Discover the provider's complete live list on every poll. Do not limit
+        // discovery to fixtures that the database has already labelled LIVE:
+        // a delayed fixture sync must not hide an otherwise live match.
+        const response = await fetch("/api/live", { cache: "no-store" });
         if (!response.ok) throw new Error("Live feed unavailable");
         const data = await response.json() as { matches?: Snap[] };
         if (active) setLive((data.matches ?? []).filter((item) => item.status === "LIVE"));
@@ -27,18 +28,24 @@ export function LiveMatchesClient({ matches }: { matches: Match[] }) {
       }
     };
     void refresh();
-    const timer = window.setInterval(() => void refresh(), 15000);
+    const timer = window.setInterval(() => void refresh(), 10000);
     return () => {
       active = false;
       window.clearInterval(timer);
     };
-  }, [matches]);
+  }, []);
 
   const byId = new Map(live.map((item) => [item.id, item]));
   const visible = matches.flatMap((match) => {
     const snap = byId.get(match.id);
     if (!snap) return [];
-    return [{ ...match, status: "LIVE" as const, score: snap.home !== null && snap.away !== null ? { home: snap.home, away: snap.away } : match.score }];
+    return [{
+      ...match,
+      status: "LIVE" as const,
+      score: snap.home !== null && snap.away !== null
+        ? { home: snap.home, away: snap.away }
+        : match.score
+    }];
   });
 
   if (!checked) return <div className="card mt-6 px-6 py-10 text-center text-sm text-white/55">Checking live scores…</div>;
@@ -46,7 +53,7 @@ export function LiveMatchesClient({ matches }: { matches: Match[] }) {
     return (
       <div className="card mt-6 px-6 py-10 text-center">
         <p className="font-semibold text-white">No matches are live right now.</p>
-        <p className="mt-1 text-sm text-white/50">This page checks the provider feed automatically every 15 seconds.</p>
+        <p className="mt-1 text-sm text-white/50">This page checks the provider's complete live feed automatically every 10 seconds.</p>
       </div>
     );
   }
