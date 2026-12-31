@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - ".github/workflows/refresh.yml"
+  # Frequent refreshes keep fixture discovery and scores current.
   schedule:
     - cron: "*/15 * * * *"
   workflow_dispatch:
