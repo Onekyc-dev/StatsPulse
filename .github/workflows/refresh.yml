@@ -12,13 +12,25 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 10
     steps:
-      - name: Refresh matches near kickoff
+      - name: Refresh matches across every enabled league
         env:
           SITE_URL: ${{ secrets.SITE_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
-          curl --fail --silent --show-error --max-time 60 \
+          set -euo pipefail
+          LEAGUE_IDS=$(curl --fail --silent --show-error --max-time 30 \
             -H "Authorization: Bearer $CRON_SECRET" \
-            "$SITE_URL/api/sync?mode=near"
+            "$SITE_URL/api/sync?mode=leagues" | jq -r '.leagues[].id')
+
+          if [ -z "$LEAGUE_IDS" ]; then
+            echo "No enabled leagues were returned by StatsPulse."
+            exit 1
+          fi
+
+          printf '%s\n' "$LEAGUE_IDS" | xargs -r -P 4 -I{} sh -c '
+            curl --fail --silent --show-error --max-time 55 \
+              -H "Authorization: Bearer $CRON_SECRET" \
+              "$SITE_URL/api/sync?mode=near&league=$1"
+          ' _ {}
