@@ -196,9 +196,11 @@ export function HomeMatchBrowser({
     return () => { active = false; window.clearInterval(timer); };
   }, [selectedMatches]);
 
-  const matchesWithLiveScores = useMemo(() => selectedMatches.map((match) => {
+  const matchesWithLiveScores = useMemo<CountryMatch[]>(() => selectedMatches.map((match) => {
     const score = liveScores.get(match.id);
-    return score ? { ...match, score } : match;
+    return score && score.home !== null && score.away !== null
+      ? { ...match, score: { home: score.home, away: score.away } }
+      : match;
   }), [selectedMatches, liveScores]);
 
   const visibleCompetitions = useMemo(() => {
