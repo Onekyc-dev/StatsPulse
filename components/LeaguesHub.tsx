@@ -67,6 +67,7 @@ useEffect(() => {
           const params = new URLSearchParams({
             league: String(league.id),
             date: selectedDate,
+            tzOffset: String(new Date().getTimezoneOffset()),
           });
           const response = await fetch(`/api/league-day?${params.toString()}`);
           if (!response.ok) throw new Error("Failed to load matches");
