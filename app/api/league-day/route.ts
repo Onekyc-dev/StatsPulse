@@ -27,7 +27,7 @@ export async function GET(req: NextRequest) {
   // Interpret the selected calendar date in the browser's local timezone,
   // then convert its day boundaries to UTC for the database query.
   const dayKey = dateParam ?? new Date().toISOString().slice(0, 10);
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(dayKey)) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dayKey)) {
     return NextResponse.json({ error: "invalid date" }, { status: 400 });
   }
   const [year, month, date] = dayKey.split("-").map(Number);
