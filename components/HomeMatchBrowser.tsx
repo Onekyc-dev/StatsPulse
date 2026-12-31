@@ -228,14 +228,19 @@ export function HomeMatchBrowser({
       try {
         const supabase = createClient();
         const { data: { user } } = await supabase.auth.getUser();
-        if (!user) { if (active) setFavouriteCompetitionNames([]); return; }
-        const [{ data, error }, leagueResponse] = await Promise.all([
-          supabase.from("league_favourites").select("league_id"),
-          fetch("/api/leagues", { cache: "no-store" })
-        ]);
-        if (error) throw error;
+        const leagueResponse = await fetch("/api/leagues", { cache: "no-store" });
         const leagueData = await leagueResponse.json() as { leagues?: Array<{ id: number; name: string }> };
-        const favouriteIds = new Set((data ?? []).map((row) => row.league_id as number));
+        let favouriteIds = new Set<number>();
+        if (user) {
+          const { data, error } = await supabase.from("league_favourites").select("league_id");
+          if (error) throw error;
+          favouriteIds = new Set((data ?? []).map((row) => row.league_id as number));
+        } else {
+          try {
+            const stored = JSON.parse(localStorage.getItem("statspulse-favourite-league-ids") ?? "[]");
+            if (Array.isArray(stored)) favouriteIds = new Set(stored.filter((id): id is number => Number.isInteger(id)));
+          } catch { /* Ignore malformed guest preferences. */ }
+        }
         const names = (leagueData.leagues ?? []).filter((league) => favouriteIds.has(league.id)).map((league) => league.name.trim().toLowerCase());
         if (active) setFavouriteCompetitionNames(names);
       } catch {
