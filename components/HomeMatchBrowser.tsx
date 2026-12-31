@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Bell, BellRing } from "lucide-react";
 import { Crest } from "@/components/Crest";
@@ -169,10 +169,42 @@ export function HomeMatchBrowser({
     );
   }, [matches, selectedDate]);
 
+  // Refresh live scores from the provider-backed match detail endpoint.
+  const [liveScores, setLiveScores] = useState<Map<number, { home: number | null; away: number | null }>>(() => new Map());
+
+  useEffect(() => {
+    let active = true;
+    const refresh = async () => {
+      const ids = selectedMatches.filter((match) => match.status === "LIVE").map((match) => match.id);
+      if (ids.length === 0) { if (active) setLiveScores(new Map()); return; }
+      try {
+        const response = await fetch("/api/live?ids=" + ids.join(","), { cache: "no-store" });
+        if (!response.ok) return;
+        const data = await response.json() as { matches?: Array<{ id: number; status: string; home: number | null; away: number | null }> };
+        if (!active) return;
+        setLiveScores((previous) => {
+          const next = new Map(previous);
+          for (const snap of data.matches ?? []) {
+            if (snap.status === "LIVE" && snap.home !== null && snap.away !== null) next.set(snap.id, { home: snap.home, away: snap.away });
+          }
+          return next;
+        });
+      } catch { /* Keep the last successful live score. */ }
+    };
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 15000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [matchesWithLiveScores]);
+
+  const matchesWithLiveScores = useMemo(() => selectedMatches.map((match) => {
+    const score = liveScores.get(match.id);
+    return score ? { ...match, score } : match;
+  }), [selectedMatches, liveScores]);
+
   const visibleCompetitions = useMemo(() => {
     const competitionMap = new Map<string, CountryMatch[]>();
 
-    for (const match of selectedMatches) {
+    for (const match of matchesWithLiveScores) {
       const key = match.competition;
       const existing = competitionMap.get(key) ?? [];
       existing.push(match);
