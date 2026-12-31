@@ -194,10 +194,15 @@ export function HomeMatchBrowser({
           const recentlyStarted = Number.isFinite(kickoff)
             && kickoff <= now
             && kickoff >= now - reconciliationWindowMs;
-          return recentlyStarted && match.status !== "FT" && match.status !== "OFF";
+          const providerSnapshot = liveSnapshots.get(match.id);
+          const providerAlreadyFinal = providerSnapshot?.status === "FT" || providerSnapshot?.status === "OFF";
+          return recentlyStarted
+            && match.status !== "FT"
+            && match.status !== "OFF"
+            && !providerAlreadyFinal;
         })
         .map((match) => match.id);
-      if (ids.length === 0) { if (active) setLiveSnapshots(new Map()); return; }
+      if (ids.length === 0) return;
       try {
         const response = await fetch("/api/live?ids=" + ids.join(","), { cache: "no-store" });
         if (!response.ok) return;
@@ -219,7 +224,7 @@ export function HomeMatchBrowser({
     void refresh();
     const timer = window.setInterval(() => void refresh(), 10000);
     return () => { active = false; window.clearInterval(timer); };
-  }, [selectedMatches]);
+  }, [selectedMatches, liveSnapshots]);
 
   const matchesWithLiveScores = useMemo<CountryMatch[]>(() => selectedMatches.map((match) => {
     const snap = liveSnapshots.get(match.id);
