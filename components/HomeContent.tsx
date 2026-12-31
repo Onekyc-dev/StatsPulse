@@ -27,7 +27,7 @@ useEffect(() => {
   const refresh = () => {
     if (document.visibilityState === "visible") router.refresh();
   };
-  const interval = window.setInterval(refresh, 30000);
+  const interval = window.setInterval(refresh, 120000);
   document.addEventListener("visibilitychange", refresh);
   window.addEventListener("pageshow", refresh);
   return () => {
