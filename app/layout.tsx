@@ -6,12 +6,12 @@ import { BottomNav } from "@/components/shell/BottomNav";
 import { PwaRegister } from "@/components/PwaRegister";
 
 export const metadata: Metadata = {
-  title: { default: "StatPulse", template: "%s | StatPulse" },
-  description: "StatPulse explains what is driving a match: form, availability, stability and model outlook."
+  title: { default: "StatsPulse", template: "%s | StatsPulse" },
+  description: "Football scores, match statistics, team performance and data-driven predictions."
 };
 
 export const viewport: Viewport = {
-  themeColor: "#050b0d",
+  themeColor: "#FFFFFF",
   width: "device-width",
   initialScale: 1
 };
@@ -24,11 +24,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <Sidebar />
           <div className="min-w-0">
             <TopBar />
-            
             <main className="pb-6">{children}</main>
-            <footer className="mx-auto max-w-6xl px-4 pb-28 pt-2 text-[11px] leading-relaxed text-white/30 sm:px-6 lg:px-8 lg:pb-12">
-              StatPulse is an independent project. It is not affiliated with, endorsed by or sponsored by the Premier League or any club. Club names and badges belong to their
-              owners and are shown only to identify teams and competitions. Predictions are model estimates, not guarantees.
+            <footer className="mx-auto max-w-6xl px-4 pb-28 pt-2 text-[11px] leading-relaxed text-gray-400 sm:px-6 lg:px-8 lg:pb-12">
+              StatsPulse is an independent project. It is not affiliated with, endorsed by or sponsored by any league or club. Club names and badges belong to their owners and are shown only to identify teams and competitions. Predictions are model estimates, not guarantees.
             </footer>
           </div>
         </div>
