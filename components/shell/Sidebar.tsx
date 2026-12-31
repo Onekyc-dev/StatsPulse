@@ -35,7 +35,7 @@ export function Sidebar() {
     .sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
 
   return (
-    <aside className="sticky top-0 hidden h-screen flex-col gap-6 overflow-y-auto border-r border-white/[0.06] bg-[#040a0c]/80 px-4 py-5 lg:flex">
+    <aside className="sticky top-0 hidden h-screen flex-col gap-6 overflow-y-auto border-r border-gray-200 bg-white px-4 py-5 lg:flex">
       <Link href="/" className="px-2" aria-label="StatPulse home">
         <Image
           src="/images/logo/logo-full.png"
@@ -70,7 +70,7 @@ export function Sidebar() {
       </nav>
 
       <div>
-        <div className="mb-2 px-3 text-[11px] font-semibold text-white/35">Leagues</div>
+        <div className="mb-2 px-3 text-[11px] font-semibold text-gray-500">Leagues</div>
         <ul className="flex flex-col gap-0.5">
           {countries.map(([country, ls]) => {
             const isOpen = openCountry === country;
@@ -110,9 +110,9 @@ export function Sidebar() {
 
       <div className="mt-auto flex flex-col gap-3">
         <InstallButton variant="full" />
-        <div className="rounded-2xl border border-pulse-500/20 bg-pulse-500/[0.06] p-4">
-          <div className="text-sm font-semibold">Early build</div>
-          <p className="mt-1 text-xs leading-relaxed text-white/55">
+        <div className="rounded-2xl border border-red-100 bg-red-50 p-4">
+          <div className="text-sm font-semibold text-gray-900">StatsPulse insights</div>
+          <p className="mt-1 text-xs leading-relaxed text-gray-600">
             Fixtures and injuries are live. Predictions are from a baseline model still being tested.
           </p>
         </div>
