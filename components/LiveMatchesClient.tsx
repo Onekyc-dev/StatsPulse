@@ -17,7 +17,8 @@ export function LiveMatchesClient({ matches }: { matches: Match[] }) {
         // Discover the provider's complete live list on every poll. Do not limit
         // discovery to fixtures that the database has already labelled LIVE:
         // a delayed fixture sync must not hide an otherwise live match.
-        const response = await fetch("/api/live", { cache: "no-store" });
+        const ids = matches.map((match) => match.id).slice(0, 50);
+        const response = await fetch(`/api/live?ids=${ids.join(",")}`, { cache: "no-store" });
         if (!response.ok) throw new Error("Live feed unavailable");
         const data = await response.json() as { matches?: Snap[] };
         if (active) setLive((data.matches ?? []).filter((item) => item.status === "LIVE"));
