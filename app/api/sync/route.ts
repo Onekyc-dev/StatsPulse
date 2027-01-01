@@ -177,6 +177,38 @@ type StoredMatchStats = {
   away_shots_on_target: number | null;
 };
 
+type StoredAbsence = { fixture_id: number; side: "home" | "away"; player_id: number; status: string | null };
+type StoredPlayerImpact = { player_id: number; position: string | null; minutes: number; per90: Record<string, number> | null };
+
+function unavailableAttackImpact(
+  absences: StoredAbsence[],
+  players: Map<number, StoredPlayerImpact>
+): Map<number, { home: number; away: number }> {
+  const impact = new Map<number, { home: number; away: number }>();
+  for (const absence of absences) {
+    const status = (absence.status ?? "").toLowerCase();
+    if (!/(injur|suspend|ban|unavailable)/.test(status)) continue;
+    const player = players.get(absence.player_id);
+    if (!player || player.minutes < 900 || !player.per90) continue;
+    const position = (player.position ?? "").toUpperCase();
+    if (position !== "F" && position !== "M") continue;
+    const xg = Number(player.per90.xg ?? 0);
+    const xa = Number(player.per90.xa ?? 0);
+    if (!Number.isFinite(xg) || !Number.isFinite(xa)) continue;
+    // Replacement players absorb most of the lost contribution; use a conservative
+    // 30% replacement-adjusted share and cap the total team deduction below.
+    const value = Math.max(0, Math.min(0.08, (xg + 0.45 * xa) * 0.3 * Math.min(1, player.minutes / 4500)));
+    const row = impact.get(absence.fixture_id) ?? { home: 0, away: 0 };
+    row[absence.side] += value;
+    impact.set(absence.fixture_id, row);
+  }
+  for (const row of impact.values()) {
+    row.home = Math.min(0.2, row.home);
+    row.away = Math.min(0.2, row.away);
+  }
+  return impact;
+}
+
 function restDaysBefore(history: Pick<HistMatch, "homeId" | "awayId" | "date">[], teamId: number, before: string): number | null {
   let latest = "";
   for (const match of history) {
@@ -303,10 +335,29 @@ async function refreshPredictions(log: string[], leagueId: number): Promise<void
     league_id: `eq.${leagueId}`, kickoff: [`gt.${now.toISOString()}`, `lt.${new Date(now.getTime() + 30 * DAY).toISOString()}`], limit: "200"
   });
   const modelHistory = withStats.map((h) => ({ homeId: h.home_team_id, awayId: h.away_team_id, date: h.kickoff }));
+  const absences = upcoming.length > 0 ? await dbSelectAll<StoredAbsence>("absences", {
+    select: "fixture_id,side,player_id,status",
+    fixture_id: `in.(${upcoming.map((f) => f.id).join(",")})`,
+    limit: "1000"
+  }) : [];
+  const playerIds = [...new Set(absences.map((a) => a.player_id))];
+  const playerRows = playerIds.length > 0 ? await dbSelectAll<StoredPlayerImpact>("player_season", {
+    select: "player_id,position,minutes,per90",
+    player_id: `in.(${playerIds.join(",")})`,
+    stats_at: "not.is.null",
+    limit: String(Math.min(1000, playerIds.length))
+  }) : [];
+  const playerById = new Map(playerRows.map((p) => [p.player_id, p]));
+  const unavailableImpact = unavailableAttackImpact(absences, playerById);
+  const impactedFixtures = [...unavailableImpact.values()].filter((v) => v.home > 0 || v.away > 0).length;
+  log.push(`player impact: ${impactedFixtures}/${upcoming.length} upcoming fixtures have a quantified attacking absence adjustment`);
   const rows = upcoming.map((f) => {
+    const impact = unavailableImpact.get(f.id) ?? { home: 0, away: 0 };
     const p = predict(strengths, f.home_team_id, f.away_team_id, {
       homeRestDays: restDaysBefore(modelHistory, f.home_team_id, f.kickoff),
-      awayRestDays: restDaysBefore(modelHistory, f.away_team_id, f.kickoff)
+      awayRestDays: restDaysBefore(modelHistory, f.away_team_id, f.kickoff),
+      homeUnavailableAttackXg: impact.home,
+      awayUnavailableAttackXg: impact.away
     });
     return {
       fixture_id: f.id, model_version: MODEL_VERSION, home_xg: p.homeXg, away_xg: p.awayXg,
