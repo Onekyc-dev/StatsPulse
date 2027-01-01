@@ -14,8 +14,8 @@ export type HistMatch = {
   awayXg?: number | null;
   date: string;
 };
-export type TeamStrength = { att: number; def: number };
-export type Strengths = { avgHome: number; avgAway: number; teams: Map<number, TeamStrength>; rho: number };
+export type TeamStrength = { att: number; def: number; homeAtt: number; homeDef: number; awayAtt: number; awayDef: number };
+export type Strengths = { avgHome: number; avgAway: number; teams: Map<number, TeamStrength>; rho: number };\nexport type MatchContext = { homeRestDays?: number | null; awayRestDays?: number | null };
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
