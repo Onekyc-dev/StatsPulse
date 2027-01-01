@@ -44,6 +44,12 @@ export type OutlookView = {
   awayWin: number;
   btts: number;
   over25: number;
+  over15: number;
+  over35: number;
+  homeOver05: number;
+  homeOver15: number;
+  awayOver05: number;
+  awayOver15: number;
   likelyScore: [number, number];
 };
 
