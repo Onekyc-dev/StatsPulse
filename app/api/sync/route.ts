@@ -256,8 +256,8 @@ async function refreshPredictions(log: string[], leagueId: number): Promise<void
     select: "id,home_team_id,away_team_id,home_score,away_score,kickoff",
     league_id: `eq.${leagueId}`, kickoff: [`gt.${now.toISOString()}`, `lt.${new Date(now.getTime() + 30 * DAY).toISOString()}`], limit: "200"
   });
+  const modelHistory = withStats.map((h) => ({ homeId: h.home_team_id, awayId: h.away_team_id, date: h.kickoff }));
   const rows = upcoming.map((f) => {
-    const modelHistory = withStats.map((h) => ({ homeId: h.home_team_id, awayId: h.away_team_id, date: h.kickoff }));
     const p = predict(strengths, f.home_team_id, f.away_team_id, {
       homeRestDays: restDaysBefore(modelHistory, f.home_team_id, f.kickoff),
       awayRestDays: restDaysBefore(modelHistory, f.away_team_id, f.kickoff)
