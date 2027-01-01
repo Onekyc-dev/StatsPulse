@@ -211,8 +211,12 @@ async function collectHistoricalStats(leagueId: number, log: string[]): Promise<
         raw, available, fetched_at: isoNow()
       }], "fixture_id");
       saved++;
-    } catch {
-      // A failed provider request is retried on a later scheduled pass.
+    } catch (error) {
+      // Keep the scheduled refresh resilient, but expose the provider failure so
+      // an unavailable endpoint or authorization issue is not silently mistaken
+      // for a league with no statistics coverage.
+      const message = error instanceof Error ? error.message.slice(0, 180) : String(error).slice(0, 180);
+      log.push(`historical stats request failed for fixture ${f.id}: ${message}`);
     }
   });
   if (todo.length > 0) log.push(`historical match stats: ${saved}/${todo.length} newly stored`);
