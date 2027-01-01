@@ -480,7 +480,7 @@ async function backtest(leagueId: number) {
 
   const bp = testProbs;
   const topOf = (p: number[]) => Math.max(...p);
-  const hit = (k: number) => bp[k].indexOf(topOf(bp[k])) === outcome(played[START + k]);
+  const hit = (k: number) => bp[k].indexOf(topOf(bp[k])) === outcome(played[testStart + k]);
   const bands = [0, 0.5, 0.55, 0.6, 0.65, 0.7].map((t) => {
     const idx = bp.map((_, k) => k).filter((k) => topOf(bp[k]) >= t);
     return {
@@ -504,7 +504,7 @@ async function backtest(leagueId: number) {
   bp.forEach((p, k) => {
     const sums = pairs.map(([a, b]) => p[a] + p[b]);
     const pick = pairs[sums.indexOf(Math.max(...sums))];
-    if (pick.includes(outcome(played[START + k]))) dcHits++;
+    if (pick.includes(outcome(played[testStart + k]))) dcHits++;
   });
 
   const tierStats = TIERS.map((t) => {
@@ -518,10 +518,9 @@ async function backtest(leagueId: number) {
       accuracyPercent: idx.length ? Math.round((idx.filter(hit).length / idx.length) * 100) : null
     };
   });
-  const liveScore = models[0];
   const stats = {
-    modelVersion: MODEL_VERSION, testedAt: isoNow(), matchesTested: played.length - START,
-    brier: liveScore.brier, baselineBrier: score(average).brier, accuracy: liveScore.accuracy,
+    modelVersion: MODEL_VERSION, testedAt: isoNow(), matchesTested: bp.length, validationMatches: validationCount,
+    brier: testScore.brier, baselineBrier: score(averageTest, testStart).brier, accuracy: testScore.accuracy,
     tiers: tierStats,
     calibration: calibration.map((c) => ({ range: c.top_probability_between_percent, matches: c.matches, stated: c.average_stated_percent, right: c.actually_right_percent }))
   };
