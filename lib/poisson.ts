@@ -59,7 +59,14 @@ export function goalOutlook(homeXg: number, awayXg: number, rho = 0): GoalOutloo
 
   for (let i = 0; i <= MAX_GOALS; i++) {
     for (let j = 0; j <= MAX_GOALS; j++) {
-      // Dixon-Coles correction adjusts the four low-score cells to account\n      // for dependence that independent Poisson goal counts miss.\n      let tau = 1;\n      if (i === 0 && j === 0) tau = 1 - homeXg * awayXg * rho;\n      else if (i === 0 && j === 1) tau = 1 + homeXg * rho;\n      else if (i === 1 && j === 0) tau = 1 + awayXg * rho;\n      else if (i === 1 && j === 1) tau = 1 - rho;\n      const p = h[i] * a[j] * Math.max(0.05, tau);
+      // Dixon-Coles correction adjusts the four low-score cells to account
+      // for dependence that independent Poisson goal counts miss.
+      let tau = 1;
+      if (i === 0 && j === 0) tau = 1 - homeXg * awayXg * rho;
+      else if (i === 0 && j === 1) tau = 1 + homeXg * rho;
+      else if (i === 1 && j === 0) tau = 1 + awayXg * rho;
+      else if (i === 1 && j === 1) tau = 1 - rho;
+      const p = h[i] * a[j] * Math.max(0.05, tau);
       total += p;
       if (i > j) home += p;
       else if (i === j) draw += p;
