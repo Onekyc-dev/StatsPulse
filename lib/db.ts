@@ -210,6 +210,44 @@ export async function loadMatches(
   }
 }
 
+
+/** Loads upcoming fixtures and stored model outputs across every enabled league. */
+export async function loadUpcomingPredictions(daysAhead = 30): Promise<{ matches: Array<Match & { country: string }>; error: string | null }> {
+  try {
+    const { loadEnabledLeagues } = await import("./leagues");
+    const leagues = await loadEnabledLeagues();
+    const now = new Date();
+    const rows = await dbSelectAll<HomeFixtureRow>("fixtures", {
+      select: `league_id,${FIXTURE_COLS}`,
+      league_id: `in.(${leagues.map((l) => l.id).join(",")})`,
+      kickoff: [`gte.${now.toISOString()}`, `lt.${new Date(now.getTime() + daysAhead * 86400000).toISOString()}`],
+      order: "kickoff.asc,id.asc"
+    }, { revalidate: CACHE });
+    if (!rows.length) return { matches: [], error: null };
+    const fixtureIds = rows.map(r => r.id);
+    const teamIds = Array.from(new Set(rows.flatMap(r => [r.home_team_id, r.away_team_id])));
+    const [teamRows, predRows, lineupRows, absenceRows] = await Promise.all([
+      dbSelect<TeamRow>("teams", { select: "id,name,short,color", id: `in.(${teamIds.join(",")})` }, { revalidate: CACHE }),
+      dbSelect<PredRow>("predictions", { select: "*", fixture_id: `in.(${fixtureIds.join(",")})`, limit: "2000" }, { revalidate: CACHE }),
+      dbSelect<LineupRow>("lineups", { select: "fixture_id,lineup_status", fixture_id: `in.(${fixtureIds.join(",")})`, limit: "2000" }, { revalidate: CACHE }),
+      dbSelect<AbsenceRow>("absences", { select: "fixture_id,side,player_id,player_name,status,reason", fixture_id: `in.(${fixtureIds.join(",")})`, limit: "2000" }, { revalidate: CACHE })
+    ]);
+    const latest = new Map<number, PredRow>();
+    for (const p of [...predRows].sort((a,b) => a.updated_at.localeCompare(b.updated_at))) latest.set(p.fixture_id,p);
+    const ctx: Ctx = {
+      teams: new Map(teamRows.map(t => [t.id,t])), finished: [], strengths: fitStrengths([],now),
+      absences: absenceRows, preds: latest, lineups: new Map(lineupRows.map(l => [l.fixture_id,l])), providerRaw: new Map()
+    };
+    const leagueById = new Map(leagues.map(l => [l.id,l]));
+    return { matches: rows.flatMap(row => {
+      const league = leagueById.get(row.league_id);
+      return league && latest.has(row.id) ? [{ ...buildMatch(row,ctx,now,league.name), country: league.country }] : [];
+    }), error: null };
+  } catch (e) {
+    return { matches: [], error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
 type HomeFixtureRow = FixtureRow & { league_id: number };
 
 /** Loads homepage fixtures and teams in shared queries across all enabled leagues. */
