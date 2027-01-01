@@ -12,6 +12,10 @@ export type HistMatch = {
   awayGoals: number;
   homeXg?: number | null;
   awayXg?: number | null;
+  homeShots?: number | null;
+  awayShots?: number | null;
+  homeSot?: number | null;
+  awaySot?: number | null;
   date: string;
 };
 export type TeamStrength = {
@@ -23,6 +27,42 @@ export type Strengths = { avgHome: number; avgAway: number; teams: Map<number, T
 export type MatchContext = { homeRestDays?: number | null; awayRestDays?: number | null };
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+type ShotModel = { intercept: number; shots: number; sot: number } | null;
+
+// Ridge-stabilised xG estimator learned only from prior matches supplied to fitStrengths.
+// It is activated only with at least 60 team observations to avoid fitting tiny samples.
+function fitShotXg(hist: HistMatch[]): ShotModel {
+  const samples: Array<[number, number, number]> = [];
+  for (const h of hist) {
+    if (typeof h.homeXg === "number" && Number.isFinite(h.homeXg) && typeof h.homeShots === "number" && typeof h.homeSot === "number") samples.push([h.homeShots, h.homeSot, h.homeXg]);
+    if (typeof h.awayXg === "number" && Number.isFinite(h.awayXg) && typeof h.awayShots === "number" && typeof h.awaySot === "number") samples.push([h.awayShots, h.awaySot, h.awayXg]);
+  }
+  if (samples.length < 60) return null;
+  const a = [[samples.length, 0, 0, 0], [0, 10, 0, 0], [0, 0, 10, 0]];
+  for (const [shots, sot, xg] of samples) {
+    const x = [1, shots, sot];
+    for (let i = 0; i < 3; i++) {
+      for (let j = 0; j < 3; j++) a[i][j] += x[i] * x[j];
+      a[i][3] += x[i] * xg;
+    }
+  }
+  for (let i = 0; i < 3; i++) {
+    let pivot = i;
+    for (let r = i + 1; r < 3; r++) if (Math.abs(a[r][i]) > Math.abs(a[pivot][i])) pivot = r;
+    if (Math.abs(a[pivot][i]) < 1e-9) return null;
+    [a[i], a[pivot]] = [a[pivot], a[i]];
+    const d = a[i][i];
+    for (let j = i; j < 4; j++) a[i][j] /= d;
+    for (let r = 0; r < 3; r++) {
+      if (r === i) continue;
+      const factor = a[r][i];
+      for (let j = i; j < 4; j++) a[r][j] -= factor * a[i][j];
+    }
+  }
+  const [intercept, shots, sot] = [a[0][3], a[1][3], a[2][3]];
+  return [intercept, shots, sot].every(Number.isFinite) ? { intercept, shots, sot } : null;
+}
 
 /**
  * Recency-weighted attack/defence strengths. xG is blended with goals when
@@ -37,10 +77,19 @@ export function fitStrengths(hist: HistMatch[], now: Date, params: ModelParams =
     const ageDays = Math.max(0, (now.getTime() - new Date(h.date).getTime()) / 86400000);
     return Math.pow(0.5, ageDays / params.halfLifeDays);
   };
-  const targets = (h: HistMatch) => ({
-    home: typeof h.homeXg === "number" && Number.isFinite(h.homeXg) ? 0.65 * h.homeXg + 0.35 * h.homeGoals : h.homeGoals,
-    away: typeof h.awayXg === "number" && Number.isFinite(h.awayXg) ? 0.65 * h.awayXg + 0.35 * h.awayGoals : h.awayGoals
-  });
+  const shotModel = fitShotXg(hist);
+  const shotEstimate = (shots?: number | null, sot?: number | null) =>
+    shotModel && typeof shots === "number" && typeof sot === "number"
+      ? clamp(shotModel.intercept + shotModel.shots * shots + shotModel.sot * sot, 0.1, 4.5)
+      : null;
+  const targets = (h: HistMatch) => {
+    const homeXg = typeof h.homeXg === "number" && Number.isFinite(h.homeXg) ? h.homeXg : shotEstimate(h.homeShots, h.homeSot);
+    const awayXg = typeof h.awayXg === "number" && Number.isFinite(h.awayXg) ? h.awayXg : shotEstimate(h.awayShots, h.awaySot);
+    return {
+      home: homeXg !== null ? 0.65 * homeXg + 0.35 * h.homeGoals : h.homeGoals,
+      away: awayXg !== null ? 0.65 * awayXg + 0.35 * h.awayGoals : h.awayGoals
+    };
+  };
 
   let W = 0, hg = 0, ag = 0;
   for (const h of hist) {
