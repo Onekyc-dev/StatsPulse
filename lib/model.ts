@@ -1,6 +1,6 @@
 import { goalOutlook, type GoalOutlook } from "./poisson";
 
-export const MODEL_VERSION = "dixon-coles-xg-rest-player-v2.2";
+export const MODEL_VERSION = "dixon-coles-xg-rest-player-v2.3";
 
 export type ModelParams = { halfLifeDays: number; priorGames: number };
 export const DEFAULT_PARAMS: ModelParams = { halfLifeDays: 365, priorGames: 6 };
@@ -129,9 +129,37 @@ export function fitStrengths(hist: HistMatch[], now: Date, params: ModelParams =
     });
   }
 
-  // Conservative Dixon-Coles low-score dependence correction; calibration will
-  // estimate league-specific rho only after sufficient out-of-sample evidence.
-  return { avgHome, avgAway, teams, rho: -0.08 };
+  // Estimate Dixon-Coles rho from training history only using a small
+  // likelihood grid. Require a sufficient sample and shrink toward zero.
+  let rho = 0;
+  if (hist.length >= 100) {
+    const poissonPmf = (k: number, lambda: number) => {
+      let p = Math.exp(-lambda);
+      for (let n = 1; n <= k; n++) p *= lambda / n;
+      return Math.max(1e-12, p);
+    };
+    let bestLoss = Number.POSITIVE_INFINITY;
+    for (let step = -40; step <= 40; step++) {
+      const candidate = step / 200;
+      let loss = 0;
+      for (const match of hist) {
+        const h = teams.get(match.homeId);
+        const a = teams.get(match.awayId);
+        const hx = clamp(avgHome * (h?.homeAtt ?? 1) * (a?.awayDef ?? 1), 0.2, 4.5);
+        const ax = clamp(avgAway * (a?.awayAtt ?? 1) * (h?.homeDef ?? 1), 0.2, 4.5);
+        let tau = 1;
+        if (match.homeGoals === 0 && match.awayGoals === 0) tau = 1 - hx * ax * candidate;
+        else if (match.homeGoals === 0 && match.awayGoals === 1) tau = 1 + hx * candidate;
+        else if (match.homeGoals === 1 && match.awayGoals === 0) tau = 1 + ax * candidate;
+        else if (match.homeGoals === 1 && match.awayGoals === 1) tau = 1 - candidate;
+        if (tau <= 0) { loss = Number.POSITIVE_INFINITY; break; }
+        loss -= weightOf(match) * (Math.log(poissonPmf(match.homeGoals, hx)) + Math.log(poissonPmf(match.awayGoals, ax)) + Math.log(tau));
+      }
+      if (loss < bestLoss) { bestLoss = loss; rho = candidate; }
+    }
+    rho *= hist.length / (hist.length + 250);
+  }
+  return { avgHome, avgAway, teams, rho };
 }
 
 export function expectedGoals(s: Strengths, homeId: number, awayId: number) {
