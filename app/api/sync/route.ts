@@ -174,7 +174,7 @@ async function collectHistoricalStats(leagueId: number, log: string[]): Promise<
     select: "id,home_team_id,away_team_id,home_score,away_score,kickoff",
     league_id: `eq.${leagueId}`, status: "eq.finished",
     kickoff: `gte.${new Date(Date.now() - 3 * 365 * DAY).toISOString()}`,
-    order: "kickoff.desc,id.desc", limit: "250"
+    order: "kickoff.asc,id.asc", limit: "250", offset: String((Math.floor(Date.now() / (15 * 60 * 1000)) * 3 * 250) % 5000)
   });
   if (candidates.length === 0) return new Map();
   const existing = await dbSelect<{ fixture_id: number }>("match_statistics", {
@@ -288,9 +288,21 @@ async function backtest(leagueId: number) {
     select: "id,home_team_id,away_team_id,home_score,away_score,kickoff",
     league_id: `eq.${leagueId}`, status: "eq.finished", kickoff: `gte.${HISTORY_FROM}T00:00:00Z`, order: "kickoff.asc,id.asc"
   });
+  const storedStats = await dbSelectAll<StoredMatchStats>("match_statistics", {
+    select: "fixture_id,home_xg,away_xg", league_id: `eq.${leagueId}`,
+    kickoff: `gte.${HISTORY_FROM}T00:00:00Z`, available: "eq.true"
+  });
+  const statsByFixture = new Map(storedStats.map((s) => [s.fixture_id, s]));
   const played = rows
     .filter((f) => f.home_score !== null && f.away_score !== null)
-    .map((f) => ({ homeId: f.home_team_id, awayId: f.away_team_id, homeGoals: f.home_score as number, awayGoals: f.away_score as number, date: f.kickoff }));
+    .map((f) => {
+      const s = statsByFixture.get(f.id);
+      return {
+        homeId: f.home_team_id, awayId: f.away_team_id,
+        homeGoals: f.home_score as number, awayGoals: f.away_score as number,
+        homeXg: s?.home_xg ?? null, awayXg: s?.away_xg ?? null, date: f.kickoff
+      };
+    });
   const START = Math.min(300, Math.floor(played.length / 2));
   const outcome = (h: { homeGoals: number; awayGoals: number }) => (h.homeGoals > h.awayGoals ? 0 : h.homeGoals === h.awayGoals ? 1 : 2);
   const r3 = (v: number) => Math.round(v * 1000) / 1000;
