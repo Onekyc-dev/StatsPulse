@@ -179,13 +179,13 @@ function restDaysBefore(history: Pick<HistMatch, "homeId" | "awayId" | "date">[]
 }
 
 
-async function collectHistoricalStats(leagueId: number, log: string[]): Promise<Map<number, StoredMatchStats>> {
+async function collectHistoricalStats(leagueId: number, totalMatches: number, log: string[]): Promise<Map<number, StoredMatchStats>> {
   // Backfill in small rotating batches to respect provider limits and the 60s function budget.
   const candidates = await dbSelect<FxRow>("fixtures", {
     select: "id,home_team_id,away_team_id,home_score,away_score,kickoff",
     league_id: `eq.${leagueId}`, status: "eq.finished",
     kickoff: `gte.${new Date(Date.now() - 3 * 365 * DAY).toISOString()}`,
-    order: "kickoff.asc,id.asc", limit: "250", offset: String((Math.floor(Date.now() / (15 * 60 * 1000)) * 3 * 250) % 5000)
+    order: "kickoff.asc,id.asc", limit: "250", offset: String((Math.floor(Date.now() / (15 * 60 * 1000)) * 3 * 250) % Math.max(1, totalMatches - 250))
   });
   if (candidates.length === 0) return new Map();
   // Only successful responses count as collected. Empty payloads and 404s
@@ -239,7 +239,7 @@ async function refreshPredictions(log: string[], leagueId: number): Promise<void
     league_id: `eq.${leagueId}`, status: "eq.finished", kickoff: `gte.${HISTORY_FROM}T00:00:00Z`, order: "kickoff.asc,id.asc"
   });
   const played = hist.filter((f) => f.home_score !== null && f.away_score !== null);
-  const historicalStats = await collectHistoricalStats(leagueId, log);
+  const historicalStats = await collectHistoricalStats(leagueId, played.length, log);
   const withStats = played.map((f) => {
     const s = historicalStats.get(f.id);
     return { ...f, homeXg: s?.home_xg ?? null, awayXg: s?.away_xg ?? null };
