@@ -6,6 +6,7 @@ import { currentSeasonId, refreshPlayerStats } from "@/lib/playerStats";
 import { DEFAULT_PARAMS, MODEL_VERSION, fitStrengths, predict, type ModelParams } from "@/lib/model";
 import { shortCode, teamColor } from "@/lib/teamMeta";
 import { PREMIER_LEAGUE_ID, loadEnabledLeagues } from "@/lib/leagues";
+import { mapStats } from "@/lib/live";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -162,7 +163,56 @@ async function enrichBatch(
   log.push(msg);
 }
 
+
 type FxRow = { id: number; home_team_id: number; away_team_id: number; home_score: number | null; away_score: number | null; kickoff: string };
+
+type StoredMatchStats = { fixture_id: number; home_xg: number | null; away_xg: number | null };
+
+async function collectHistoricalStats(leagueId: number, log: string[]): Promise<Map<number, StoredMatchStats>> {
+  // Backfill in small rotating batches to respect provider limits and the 60s function budget.
+  const candidates = await dbSelect<FxRow>("fixtures", {
+    select: "id,home_team_id,away_team_id,home_score,away_score,kickoff",
+    league_id: `eq.${leagueId}`, status: "eq.finished",
+    kickoff: `gte.${new Date(Date.now() - 3 * 365 * DAY).toISOString()}`,
+    order: "kickoff.desc,id.desc", limit: "250"
+  });
+  if (candidates.length === 0) return new Map();
+  const existing = await dbSelect<{ fixture_id: number }>("match_statistics", {
+    select: "fixture_id", fixture_id: `in.(${candidates.map((f) => f.id).join(",")})`, limit: "300"
+  });
+  const have = new Set(existing.map((x) => x.fixture_id));
+  const todo = candidates.filter((f) => !have.has(f.id)).slice(0, 3);
+  let saved = 0;
+  await pool(todo, 3, async (f) => {
+    try {
+      const raw = await bsd<unknown>(`/events/${f.id}/stats/`);
+      const stats = mapStats(raw);
+      const get = (key: string, side: "home" | "away") => stats.find((s) => s.key === key)?.[side] ?? null;
+      const hxg = get("xg", "home");
+      const axg = get("xg", "away");
+      const available = stats.length > 0;
+      await dbUpsert("match_statistics", [{
+        fixture_id: f.id, league_id: leagueId, kickoff: f.kickoff,
+        home_xg: hxg, away_xg: axg,
+        home_shots: get("shots", "home"), away_shots: get("shots", "away"),
+        home_shots_on_target: get("sot", "home"), away_shots_on_target: get("sot", "away"),
+        home_possession: get("possession", "home"), away_possession: get("possession", "away"),
+        raw, available, fetched_at: isoNow()
+      }], "fixture_id");
+      saved++;
+    } catch {
+      // A failed provider request is retried on a later scheduled pass.
+    }
+  });
+  if (todo.length > 0) log.push(`historical match stats: ${saved}/${todo.length} newly stored`);
+  const rows = await dbSelectAll<StoredMatchStats>("match_statistics", {
+    select: "fixture_id,home_xg,away_xg", league_id: `eq.${leagueId}`,
+    kickoff: `gte.${new Date(Date.now() - 3 * 365 * DAY).toISOString()}`,
+    available: "eq.true", order: "kickoff.asc"
+  });
+  return new Map(rows.filter((x) => x.home_xg !== null && x.away_xg !== null).map((x) => [x.fixture_id, x]));
+}
+
 
 async function refreshPredictions(log: string[], leagueId: number): Promise<void> {
   const now = new Date();
@@ -171,14 +221,22 @@ async function refreshPredictions(log: string[], leagueId: number): Promise<void
     league_id: `eq.${leagueId}`, status: "eq.finished", kickoff: `gte.${HISTORY_FROM}T00:00:00Z`, order: "kickoff.asc,id.asc"
   });
   const played = hist.filter((f) => f.home_score !== null && f.away_score !== null);
+  const historicalStats = await collectHistoricalStats(leagueId, log);
+  const withStats = played.map((f) => {
+    const s = historicalStats.get(f.id);
+    return { ...f, homeXg: s?.home_xg ?? null, awayXg: s?.away_xg ?? null };
+  });
+  const xgCoverage = withStats.filter((f) => f.homeXg !== null && f.awayXg !== null).length;
+  log.push(`xG coverage: ${xgCoverage}/${played.length} scored historical matches`);
   // Avoid manufacturing league-specific strengths from a handful of results.
   if (played.length < 30) {
     log.push(`prediction generation skipped: only ${played.length} scored historical matches; at least 30 are required`);
     return;
   }
   const strengths = fitStrengths(
-    played.map((f) => ({
-      homeId: f.home_team_id, awayId: f.away_team_id, homeGoals: f.home_score as number, awayGoals: f.away_score as number, date: f.kickoff
+    withStats.map((f) => ({
+      homeId: f.home_team_id, awayId: f.away_team_id, homeGoals: f.home_score as number, awayGoals: f.away_score as number,
+      homeXg: f.homeXg, awayXg: f.awayXg, date: f.kickoff
     })),
     now
   );
