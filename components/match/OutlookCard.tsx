@@ -50,13 +50,8 @@ export function OutlookCard({ match, stats }: { match: Match; stats: ModelStats 
             <ProbBar home={o.homeWin} draw={o.draw} away={o.awayWin} homeLabel={match.home.name} awayLabel={match.away.name} large />
           </div>
 
-          <dl className="mt-5 grid grid-cols-3 gap-2 text-center">
-            <div className="panel px-2 py-3">
-              <dd className="font-display text-lg font-extrabold tnum">
-                {o.likelyScore[0]}–{o.likelyScore[1]}
-              </dd>
-              <dt className="mt-0.5 text-[10.5px] leading-tight text-white/45">Likeliest score</dt>
-            </div>
+          <dl className="mt-5 grid grid-cols-2 gap-2 text-center">
+            
             <div className="panel px-2 py-3">
               <dd className="font-display text-lg font-extrabold tnum">
                 {o.homeXg.toFixed(1)}–{o.awayXg.toFixed(1)}
@@ -68,6 +63,20 @@ export function OutlookCard({ match, stats }: { match: Match; stats: ModelStats 
               <dt className="mt-0.5 text-[10.5px] leading-tight text-white/45">Both teams score</dt>
             </div>
           </dl>
+
+          <div className="mt-4 grid grid-cols-2 gap-2 text-center">
+            {[
+              ["Over 1.5 goals", o.over15], ["Over 2.5 goals", o.over25], ["Over 3.5 goals", o.over35],
+              [`${match.home.short} over 0.5`, o.homeOver05], [`${match.home.short} over 1.5`, o.homeOver15],
+              [`${match.away.short} over 0.5`, o.awayOver05], [`${match.away.short} over 1.5`, o.awayOver15],
+              ["Both teams score", o.btts]
+            ].map(([label, value]) => (
+              <div key={String(label)} className="panel flex items-center justify-between gap-2 px-3 py-2.5 text-left">
+                <span className="text-[11.5px] text-white/60">{label}</span>
+                <span className="font-display text-sm font-extrabold tnum">{value}%</span>
+              </div>
+            ))}
+          </div>
 
           <p className="mt-4 text-[11.5px] leading-relaxed text-white/40">
             Baseline model built from past results. An estimate, not a guarantee.
