@@ -1,6 +1,6 @@
 import { goalOutlook, type GoalOutlook } from "./poisson";
 
-export const MODEL_VERSION = "baseline-v0.2";
+export const MODEL_VERSION = "league-poisson-v1.0";
 
 /**
  * Baseline model: every team gets an attack and a defence strength from past results
