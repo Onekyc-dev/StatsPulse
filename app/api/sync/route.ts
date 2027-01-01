@@ -239,7 +239,11 @@ async function refreshPredictions(log: string[], leagueId: number): Promise<void
     league_id: `eq.${leagueId}`, status: "eq.finished", kickoff: `gte.${HISTORY_FROM}T00:00:00Z`, order: "kickoff.asc,id.asc"
   });
   const played = hist.filter((f) => f.home_score !== null && f.away_score !== null);
-  const historicalStats = await collectHistoricalStats(leagueId, played.length, log);
+  // The collector only scans the last three years, so its pagination total must use the same window.
+  // Passing the full model history here can produce offsets beyond the stats candidate set.
+  const statsWindowStart = new Date(now.getTime() - 3 * 365 * DAY).toISOString();
+  const statsMatchCount = played.filter((f) => f.kickoff >= statsWindowStart).length;
+  const historicalStats = await collectHistoricalStats(leagueId, statsMatchCount, log);
   const withStats = played.map((f) => {
     const s = historicalStats.get(f.id);
     return { ...f, homeXg: s?.home_xg ?? null, awayXg: s?.away_xg ?? null };
