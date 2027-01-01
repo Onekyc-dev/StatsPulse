@@ -167,7 +167,15 @@ async function enrichBatch(
 type FxRow = { id: number; home_team_id: number; away_team_id: number; home_score: number | null; away_score: number | null; kickoff: string };
 
 
-type StoredMatchStats = { fixture_id: number; home_xg: number | null; away_xg: number | null };
+type StoredMatchStats = {
+  fixture_id: number;
+  home_xg: number | null;
+  away_xg: number | null;
+  home_shots: number | null;
+  away_shots: number | null;
+  home_shots_on_target: number | null;
+  away_shots_on_target: number | null;
+};
 
 function restDaysBefore(history: Pick<HistMatch, "homeId" | "awayId" | "date">[], teamId: number, before: string): number | null {
   let latest = "";
@@ -233,7 +241,7 @@ async function collectHistoricalStats(leagueId: number, totalMatches: number, lo
   });
   if (todo.length > 0) log.push(`historical match stats: ${saved}/${todo.length} newly stored`);
   const rows = await dbSelectAll<StoredMatchStats>("match_statistics", {
-    select: "fixture_id,home_xg,away_xg", league_id: `eq.${leagueId}`,
+    select: "fixture_id,home_xg,away_xg,home_shots,away_shots,home_shots_on_target,away_shots_on_target", league_id: `eq.${leagueId}`,
     kickoff: `gte.${new Date(Date.now() - 3 * 365 * DAY).toISOString()}`,
     available: "eq.true", order: "kickoff.asc"
   });
@@ -253,9 +261,25 @@ async function refreshPredictions(log: string[], leagueId: number): Promise<void
   const statsWindowStart = new Date(now.getTime() - 3 * 365 * DAY).toISOString();
   const statsMatchCount = played.filter((f) => f.kickoff >= statsWindowStart).length;
   const historicalStats = await collectHistoricalStats(leagueId, statsMatchCount, log);
+  const statsRows = await dbSelectAll<StoredMatchStats>("match_statistics", {
+    select: "fixture_id,home_xg,away_xg,home_shots,away_shots,home_shots_on_target,away_shots_on_target",
+    league_id: `eq.${leagueId}`,
+    kickoff: `gte.${statsWindowStart}`,
+    available: "eq.true",
+    order: "kickoff.asc"
+  });
+  const statsById = new Map(statsRows.map((s) => [s.fixture_id, s]));
   const withStats = played.map((f) => {
-    const s = historicalStats.get(f.id);
-    return { ...f, homeXg: s?.home_xg ?? null, awayXg: s?.away_xg ?? null };
+    const s = statsById.get(f.id);
+    return {
+      ...f,
+      homeXg: s?.home_xg ?? null,
+      awayXg: s?.away_xg ?? null,
+      homeShots: s?.home_shots ?? null,
+      awayShots: s?.away_shots ?? null,
+      homeSot: s?.home_shots_on_target ?? null,
+      awaySot: s?.away_shots_on_target ?? null
+    };
   });
   const xgCoverage = withStats.filter((f) => f.homeXg !== null && f.awayXg !== null).length;
   log.push(`xG coverage: ${xgCoverage}/${played.length} scored historical matches`);
@@ -267,7 +291,9 @@ async function refreshPredictions(log: string[], leagueId: number): Promise<void
   const strengths = fitStrengths(
     withStats.map((f) => ({
       homeId: f.home_team_id, awayId: f.away_team_id, homeGoals: f.home_score as number, awayGoals: f.away_score as number,
-      homeXg: f.homeXg, awayXg: f.awayXg, date: f.kickoff
+      homeXg: f.homeXg, awayXg: f.awayXg,
+      homeShots: f.homeShots, awayShots: f.awayShots, homeSot: f.homeSot, awaySot: f.awaySot,
+      date: f.kickoff
     })),
     now
   );
@@ -324,7 +350,8 @@ async function backtest(leagueId: number) {
     league_id: `eq.${leagueId}`, status: "eq.finished", kickoff: `gte.${HISTORY_FROM}T00:00:00Z`, order: "kickoff.asc,id.asc"
   });
   const storedStats = await dbSelectAll<StoredMatchStats>("match_statistics", {
-    select: "fixture_id,home_xg,away_xg", league_id: `eq.${leagueId}`,
+    select: "fixture_id,home_xg,away_xg,home_shots,away_shots,home_shots_on_target,away_shots_on_target",
+    league_id: `eq.${leagueId}`,
     kickoff: `gte.${HISTORY_FROM}T00:00:00Z`, available: "eq.true"
   });
   const statsByFixture = new Map(storedStats.map((s) => [s.fixture_id, s]));
@@ -335,7 +362,10 @@ async function backtest(leagueId: number) {
       return {
         homeId: f.home_team_id, awayId: f.away_team_id,
         homeGoals: f.home_score as number, awayGoals: f.away_score as number,
-        homeXg: s?.home_xg ?? null, awayXg: s?.away_xg ?? null, date: f.kickoff
+        homeXg: s?.home_xg ?? null, awayXg: s?.away_xg ?? null,
+        homeShots: s?.home_shots ?? null, awayShots: s?.away_shots ?? null,
+        homeSot: s?.home_shots_on_target ?? null, awaySot: s?.away_shots_on_target ?? null,
+        date: f.kickoff
       };
     });
   const START = Math.min(300, Math.floor(played.length / 2));
