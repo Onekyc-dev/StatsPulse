@@ -2,19 +2,29 @@ import { goalOutlook, type GoalOutlook } from "./poisson";
 
 export const MODEL_VERSION = "dixon-coles-xg-v2.0";
 
-/**
- * Baseline model: every team gets an attack and a defence strength from past results
- * (recent matches count more), shrunk toward the league average so a few results cannot
- * swing it. Expected goals feed the Poisson model in poisson.ts.
- * Newly promoted clubs have no top-flight history, so they start near average.
- */
 export type ModelParams = { halfLifeDays: number; priorGames: number };
 export const DEFAULT_PARAMS: ModelParams = { halfLifeDays: 365, priorGames: 6 };
 
-export type HistMatch = { homeId: number; awayId: number; homeGoals: number; awayGoals: number; homeXg?: number | null; awayXg?: number | null; date: string };
+export type HistMatch = {
+  homeId: number;
+  awayId: number;
+  homeGoals: number;
+  awayGoals: number;
+  homeXg?: number | null;
+  awayXg?: number | null;
+  date: string;
+};
 export type TeamStrength = { att: number; def: number };
 export type Strengths = { avgHome: number; avgAway: number; teams: Map<number, TeamStrength>; rho: number };
 
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/**
+ * Recency-weighted team strengths, with xG blended into the target when verified
+ * match statistics exist. Goals remain in the blend to retain outcome information.
+ * Dixon-Coles rho adjusts low-score dependence; it is deliberately conservative
+ * pending league-specific out-of-sample estimation.
+ */
 export function fitStrengths(hist: HistMatch[], now: Date, params: ModelParams = DEFAULT_PARAMS): Strengths {
   const teams = new Map<number, TeamStrength>();
   if (hist.length === 0) return { avgHome: 1.5, avgAway: 1.2, teams, rho: -0.08 };
@@ -23,17 +33,22 @@ export function fitStrengths(hist: HistMatch[], now: Date, params: ModelParams =
     const ageDays = Math.max(0, (now.getTime() - new Date(h.date).getTime()) / 86400000);
     return Math.pow(0.5, ageDays / params.halfLifeDays);
   };
+  const targets = (h: HistMatch) => ({
+    home: typeof h.homeXg === "number" && Number.isFinite(h.homeXg) ? 0.65 * h.homeXg + 0.35 * h.homeGoals : h.homeGoals,
+    away: typeof h.awayXg === "number" && Number.isFinite(h.awayXg) ? 0.65 * h.awayXg + 0.35 * h.awayGoals : h.awayGoals
+  });
 
   let W = 0, hg = 0, ag = 0;
   for (const h of hist) {
     const w = weightOf(h);
+    const t = targets(h);
     W += w;
-    hg += w * h.homeGoals;
-    ag += w * h.awayGoals;
+    hg += w * t.home;
+    ag += w * t.away;
   }
   const avgHome = hg / W;
   const avgAway = ag / W;
-  const m = (avgHome + avgAway) / 2; // goals per team per game
+  const m = Math.max(0.1, (avgHome + avgAway) / 2);
 
   const acc = new Map<number, { gf: number; ga: number; n: number }>();
   const add = (id: number, gf: number, ga: number, w: number) => {
@@ -45,8 +60,9 @@ export function fitStrengths(hist: HistMatch[], now: Date, params: ModelParams =
   };
   for (const h of hist) {
     const w = weightOf(h);
-    add(h.homeId, h.homeGoals, h.awayGoals, w);
-    add(h.awayId, h.awayGoals, h.homeGoals, w);
+    const t = targets(h);
+    add(h.homeId, t.home, t.away, w);
+    add(h.awayId, t.away, t.home, w);
   }
   for (const [id, a] of acc) {
     teams.set(id, {
@@ -54,10 +70,8 @@ export function fitStrengths(hist: HistMatch[], now: Date, params: ModelParams =
       def: (a.ga + params.priorGames * m) / ((a.n + params.priorGames) * m)
     });
   }
-  // Dixon-Coles low-score dependence correction. Keep rho conservative until\n  // league-specific walk-forward fitting has enough verified samples.\n  return { avgHome, avgAway, teams, rho: -0.08 };
+  return { avgHome, avgAway, teams, rho: -0.08 };
 }
-
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 export function expectedGoals(s: Strengths, homeId: number, awayId: number) {
   const h = s.teams.get(homeId) ?? { att: 1, def: 1 };
