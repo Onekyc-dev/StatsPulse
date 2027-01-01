@@ -1,6 +1,6 @@
 import { goalOutlook, type GoalOutlook } from "./poisson";
 
-export const MODEL_VERSION = "league-poisson-v1.0";
+export const MODEL_VERSION = "dixon-coles-xg-v2.0";
 
 /**
  * Baseline model: every team gets an attack and a defence strength from past results
@@ -11,13 +11,13 @@ export const MODEL_VERSION = "league-poisson-v1.0";
 export type ModelParams = { halfLifeDays: number; priorGames: number };
 export const DEFAULT_PARAMS: ModelParams = { halfLifeDays: 365, priorGames: 6 };
 
-export type HistMatch = { homeId: number; awayId: number; homeGoals: number; awayGoals: number; date: string };
+export type HistMatch = { homeId: number; awayId: number; homeGoals: number; awayGoals: number; homeXg?: number | null; awayXg?: number | null; date: string };
 export type TeamStrength = { att: number; def: number };
-export type Strengths = { avgHome: number; avgAway: number; teams: Map<number, TeamStrength> };
+export type Strengths = { avgHome: number; avgAway: number; teams: Map<number, TeamStrength>; rho: number };
 
 export function fitStrengths(hist: HistMatch[], now: Date, params: ModelParams = DEFAULT_PARAMS): Strengths {
   const teams = new Map<number, TeamStrength>();
-  if (hist.length === 0) return { avgHome: 1.5, avgAway: 1.2, teams };
+  if (hist.length === 0) return { avgHome: 1.5, avgAway: 1.2, teams, rho: -0.08 };
 
   const weightOf = (h: HistMatch) => {
     const ageDays = Math.max(0, (now.getTime() - new Date(h.date).getTime()) / 86400000);
@@ -54,7 +54,7 @@ export function fitStrengths(hist: HistMatch[], now: Date, params: ModelParams =
       def: (a.ga + params.priorGames * m) / ((a.n + params.priorGames) * m)
     });
   }
-  return { avgHome, avgAway, teams };
+  // Dixon-Coles low-score dependence correction. Keep rho conservative until\n  // league-specific walk-forward fitting has enough verified samples.\n  return { avgHome, avgAway, teams, rho: -0.08 };
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -73,7 +73,7 @@ export function predict(s: Strengths, homeId: number, awayId: number): { homeXg:
   const r2 = (v: number) => Math.round(v * 100) / 100;
   const hx = r2(homeXg);
   const ax = r2(awayXg);
-  return { homeXg: hx, awayXg: ax, outlook: goalOutlook(hx, ax) };
+  return { homeXg: hx, awayXg: ax, outlook: goalOutlook(hx, ax, s.rho) };
 }
 
 /** 0-10 rating where 5 is the league average. */
