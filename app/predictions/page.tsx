@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
 import { DataNotice } from "@/components/DataNotice";
 import { FixtureCard } from "@/components/FixtureCard";
-import { loadMatches, loadModelStats, loadTrackRecord } from "@/lib/db";
+import { loadUpcomingPredictions, loadModelStats, loadTrackRecord } from "@/lib/db";
 import { interval95, pickLabel, tierOf, topProbability } from "@/lib/tiers";
 
 export const metadata: Metadata = { title: "Predictions" };
 export const revalidate = 60;
 
 export default async function PredictionsPage() {
-  const [{ matches, error }, record, stats] = await Promise.all([loadMatches(0, 30), loadTrackRecord(), loadModelStats()]);
+  const [{ matches, error }, record, stats] = await Promise.all([loadUpcomingPredictions(30), loadTrackRecord(), loadModelStats()]);
   const upcoming = matches.filter((m) => m.status !== "FT" && m.outlook);
   const confident = upcoming.filter((m) => m.outlook && tierOf(topProbability(m.outlook)) === "high");
   const others = upcoming.filter((m) => !confident.includes(m));
