@@ -184,8 +184,11 @@ async function collectHistoricalStats(leagueId: number, totalMatches: number, lo
   const candidates = await dbSelect<FxRow>("fixtures", {
     select: "id,home_team_id,away_team_id,home_score,away_score,kickoff",
     league_id: `eq.${leagueId}`, status: "eq.finished",
+    home_score: "not.is.null", away_score: "not.is.null",
     kickoff: `gte.${new Date(Date.now() - 3 * 365 * DAY).toISOString()}`,
-    order: "kickoff.asc,id.asc", limit: "250", offset: String((Math.floor(Date.now() / (15 * 60 * 1000)) * 3 * 250) % Math.max(1, totalMatches - 250))
+    order: "kickoff.asc,id.asc", limit: "250",
+    // Rotate one 250-match page per hour; the score filters match the count passed by the caller.
+    offset: String((Math.floor(Date.now() / (60 * 60 * 1000)) * 250) % Math.max(1, totalMatches - 250))
   });
   if (candidates.length === 0) return new Map();
   // Only successful responses count as collected. Empty payloads and 404s
@@ -195,9 +198,13 @@ async function collectHistoricalStats(leagueId: number, totalMatches: number, lo
     available: "eq.true", limit: "300"
   });
   const have = new Set(existing.map((x) => x.fixture_id));
-  const todo = candidates.filter((f) => !have.has(f.id)).slice(0, 3);
+  // Statistics are a quota-heavy optional enrichment. Run one request per league per hour,
+  // rather than three every 15 minutes, leaving headroom for scores, lineups and player data.
+  const hourlySlot = Math.floor(Date.now() / (60 * 60 * 1000));
+  const collectThisHour = Math.floor(Date.now() / (15 * 60 * 1000)) % 4 === 0;
+  const todo = collectThisHour ? candidates.filter((f) => !have.has(f.id)).slice(0, 1) : [];
   let saved = 0;
-  await pool(todo, 3, async (f) => {
+  await pool(todo, 1, async (f) => {
     try {
       const raw = await bsd<unknown>(`/events/${f.id}/stats/`);
       const stats = mapStats(raw);
