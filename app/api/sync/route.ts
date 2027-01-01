@@ -188,8 +188,11 @@ async function collectHistoricalStats(leagueId: number, log: string[]): Promise<
     order: "kickoff.asc,id.asc", limit: "250", offset: String((Math.floor(Date.now() / (15 * 60 * 1000)) * 3 * 250) % 5000)
   });
   if (candidates.length === 0) return new Map();
+  // Only successful responses count as collected. Empty payloads and 404s
+  // may be temporary for recently finished fixtures, so retry them on later runs.
   const existing = await dbSelect<{ fixture_id: number }>("match_statistics", {
-    select: "fixture_id", fixture_id: `in.(${candidates.map((f) => f.id).join(",")})`, limit: "300"
+    select: "fixture_id", fixture_id: `in.(${candidates.map((f) => f.id).join(",")})`,
+    available: "eq.true", limit: "300"
   });
   const have = new Set(existing.map((x) => x.fixture_id));
   const todo = candidates.filter((f) => !have.has(f.id)).slice(0, 3);
