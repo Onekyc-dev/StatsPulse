@@ -499,6 +499,10 @@ export async function GET(req: Request) {
       }
       log.push(`finished in ${Math.round((Date.now() - started) / 1000)} seconds`);
       return Response.json({ ok: true, mode, league: league.name, log });
+    } else if (mode === "predictions") {
+      await refreshPredictions(log, league.id);
+      log.push(`finished in ${Math.round((Date.now() - started) / 1000)} seconds`);
+      return Response.json({ ok: true, mode, league: league.name, log });
     } else if (mode === "backtest") {
       const result = await backtest(league.id);
       return Response.json({ ok: true, mode, league: league.name, result });
