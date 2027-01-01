@@ -77,8 +77,15 @@ export default async function PredictionsPage() {
       </section>
 
       {upcoming.length === 0 ? (
-        <div className="mt-6">
-          <DataNotice error={error} />
+        <div className="card mt-6 p-6">
+          {error ? <DataNotice error={error} /> : (
+            <>
+              <h2 className="section-title">Predictions are being prepared</h2>
+              <p className="mt-2 max-w-2xl text-sm leading-relaxed text-white/60">
+                The model is refreshing eligible fixtures across enabled competitions. A competition appears here once it has enough verified match history and its upcoming predictions have been generated.
+              </p>
+            </>
+          )}
         </div>
       ) : (
         <>
