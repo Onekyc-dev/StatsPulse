@@ -6,6 +6,9 @@ on:
       - main
     paths:
       - ".github/workflows/refresh.yml"
+      - "app/api/sync/route.ts"
+      - "lib/model.ts"
+      - "lib/live.ts"
   # Frequent refreshes keep fixture discovery and scores current.
   schedule:
     - cron: "*/15 * * * *"
