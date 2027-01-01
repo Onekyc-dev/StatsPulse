@@ -488,6 +488,8 @@ export async function GET(req: Request) {
       });
       log.push(`saved ${saved} matches, ${active.length} within three hours of kickoff`);
       if (active.length > 0) await enrichBatch(active.map((e) => e.id), false, deadline, log, "matches near kickoff", true);
+      // Refresh this league's full upcoming prediction slate on every scheduled pass.
+      await refreshPredictions(log, league.id);
       await lockPredictions(log);
       if (active.length === 0) {
         try {
