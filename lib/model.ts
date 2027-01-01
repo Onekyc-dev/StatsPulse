@@ -138,22 +138,29 @@ export function fitStrengths(hist: HistMatch[], now: Date, params: ModelParams =
       for (let n = 1; n <= k; n++) p *= lambda / n;
       return Math.max(1e-12, p);
     };
+    const lowScores = hist.flatMap((match) => {
+      if (match.homeGoals > 1 || match.awayGoals > 1) return [];
+      const h = teams.get(match.homeId);
+      const a = teams.get(match.awayId);
+      return [{
+        homeGoals: match.homeGoals, awayGoals: match.awayGoals,
+        hx: clamp(avgHome * (h?.homeAtt ?? 1) * (a?.awayDef ?? 1), 0.2, 4.5),
+        ax: clamp(avgAway * (a?.awayAtt ?? 1) * (h?.homeDef ?? 1), 0.2, 4.5),
+        weight: weightOf(match)
+      }];
+    });
     let bestLoss = Number.POSITIVE_INFINITY;
     for (let step = -40; step <= 40; step++) {
       const candidate = step / 200;
       let loss = 0;
-      for (const match of hist) {
-        const h = teams.get(match.homeId);
-        const a = teams.get(match.awayId);
-        const hx = clamp(avgHome * (h?.homeAtt ?? 1) * (a?.awayDef ?? 1), 0.2, 4.5);
-        const ax = clamp(avgAway * (a?.awayAtt ?? 1) * (h?.homeDef ?? 1), 0.2, 4.5);
+      for (const match of lowScores) {
         let tau = 1;
-        if (match.homeGoals === 0 && match.awayGoals === 0) tau = 1 - hx * ax * candidate;
-        else if (match.homeGoals === 0 && match.awayGoals === 1) tau = 1 + hx * candidate;
-        else if (match.homeGoals === 1 && match.awayGoals === 0) tau = 1 + ax * candidate;
+        if (match.homeGoals === 0 && match.awayGoals === 0) tau = 1 - match.hx * match.ax * candidate;
+        else if (match.homeGoals === 0 && match.awayGoals === 1) tau = 1 + match.hx * candidate;
+        else if (match.homeGoals === 1 && match.awayGoals === 0) tau = 1 + match.ax * candidate;
         else if (match.homeGoals === 1 && match.awayGoals === 1) tau = 1 - candidate;
         if (tau <= 0) { loss = Number.POSITIVE_INFINITY; break; }
-        loss -= weightOf(match) * (Math.log(poissonPmf(match.homeGoals, hx)) + Math.log(poissonPmf(match.awayGoals, ax)) + Math.log(tau));
+        loss -= match.weight * Math.log(tau);
       }
       if (loss < bestLoss) { bestLoss = loss; rho = candidate; }
     }
