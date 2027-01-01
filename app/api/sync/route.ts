@@ -200,7 +200,6 @@ async function collectHistoricalStats(leagueId: number, totalMatches: number, lo
   const have = new Set(existing.map((x) => x.fixture_id));
   // Statistics are a quota-heavy optional enrichment. Run one request per league per hour,
   // rather than three every 15 minutes, leaving headroom for scores, lineups and player data.
-  const hourlySlot = Math.floor(Date.now() / (60 * 60 * 1000));
   const collectThisHour = Math.floor(Date.now() / (15 * 60 * 1000)) % 4 === 0;
   const todo = collectThisHour ? candidates.filter((f) => !have.has(f.id)).slice(0, 1) : [];
   let saved = 0;
