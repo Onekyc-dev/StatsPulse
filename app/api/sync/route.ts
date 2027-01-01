@@ -170,8 +170,14 @@ async function refreshPredictions(log: string[], leagueId: number): Promise<void
     select: "id,home_team_id,away_team_id,home_score,away_score,kickoff",
     league_id: `eq.${leagueId}`, status: "eq.finished", kickoff: `gte.${HISTORY_FROM}T00:00:00Z`, order: "kickoff.asc,id.asc"
   });
+  const played = hist.filter((f) => f.home_score !== null && f.away_score !== null);
+  // Avoid manufacturing league-specific strengths from a handful of results.
+  if (played.length < 30) {
+    log.push(`prediction generation skipped: only ${played.length} scored historical matches; at least 30 are required`);
+    return;
+  }
   const strengths = fitStrengths(
-    hist.filter((f) => f.home_score !== null && f.away_score !== null).map((f) => ({
+    played.map((f) => ({
       homeId: f.home_team_id, awayId: f.away_team_id, homeGoals: f.home_score as number, awayGoals: f.away_score as number, date: f.kickoff
     })),
     now
