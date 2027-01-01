@@ -3,7 +3,7 @@ import { dbDelete, dbInsert, dbPatch, dbSelect, dbSelectAll, dbUpsert } from "@/
 import { parseTeamLineup } from "@/lib/lineups";
 import { TIERS } from "@/lib/tiers";
 import { currentSeasonId, refreshPlayerStats } from "@/lib/playerStats";
-import { DEFAULT_PARAMS, MODEL_VERSION, fitStrengths, predict, type ModelParams } from "@/lib/model";
+import { DEFAULT_PARAMS, MODEL_VERSION, fitStrengths, predict, type HistMatch, type ModelParams } from "@/lib/model";
 import { shortCode, teamColor } from "@/lib/teamMeta";
 import { PREMIER_LEAGUE_ID, loadEnabledLeagues } from "@/lib/leagues";
 import { mapStats } from "@/lib/live";
@@ -166,7 +166,18 @@ async function enrichBatch(
 
 type FxRow = { id: number; home_team_id: number; away_team_id: number; home_score: number | null; away_score: number | null; kickoff: string };
 
+
 type StoredMatchStats = { fixture_id: number; home_xg: number | null; away_xg: number | null };
+
+function restDaysBefore(history: Pick<HistMatch, "homeId" | "awayId" | "date">[], teamId: number, before: string): number | null {
+  let latest = "";
+  for (const match of history) {
+    if ((match.homeId === teamId || match.awayId === teamId) && match.date < before && match.date > latest) latest = match.date;
+  }
+  if (!latest) return null;
+  return Math.max(0, (new Date(before).getTime() - new Date(latest).getTime()) / DAY);
+}
+
 
 async function collectHistoricalStats(leagueId: number, log: string[]): Promise<Map<number, StoredMatchStats>> {
   // Backfill in small rotating batches to respect provider limits and the 60s function budget.
@@ -246,7 +257,11 @@ async function refreshPredictions(log: string[], leagueId: number): Promise<void
     league_id: `eq.${leagueId}`, kickoff: [`gt.${now.toISOString()}`, `lt.${new Date(now.getTime() + 30 * DAY).toISOString()}`], limit: "200"
   });
   const rows = upcoming.map((f) => {
-    const p = predict(strengths, f.home_team_id, f.away_team_id);
+    const modelHistory = withStats.map((h) => ({ homeId: h.home_team_id, awayId: h.away_team_id, date: h.kickoff }));
+    const p = predict(strengths, f.home_team_id, f.away_team_id, {
+      homeRestDays: restDaysBefore(modelHistory, f.home_team_id, f.kickoff),
+      awayRestDays: restDaysBefore(modelHistory, f.away_team_id, f.kickoff)
+    });
     return {
       fixture_id: f.id, model_version: MODEL_VERSION, home_xg: p.homeXg, away_xg: p.awayXg,
       p_home: p.outlook.homeWin, p_draw: p.outlook.draw, p_away: p.outlook.awayWin,
@@ -330,7 +345,11 @@ async function backtest(leagueId: number) {
     const out: number[][] = [];
     for (let i = START; i < played.length; i++) {
       const s = fitStrengths(played.slice(0, i), new Date(played[i].date), cfg);
-      const o = predict(s, played[i].homeId, played[i].awayId).outlook;
+      const prior = played.slice(0, i);
+      const o = predict(s, played[i].homeId, played[i].awayId, {
+        homeRestDays: restDaysBefore(prior, played[i].homeId, played[i].date),
+        awayRestDays: restDaysBefore(prior, played[i].awayId, played[i].date)
+      }).outlook;
       out.push([o.homeWin / 100, o.draw / 100, o.awayWin / 100]);
     }
     return out;
