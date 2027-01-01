@@ -26,7 +26,7 @@ type TeamRow = { id: number; name: string; short: string; color: string };
 type AbsenceRow = { fixture_id: number; side: "home" | "away"; player_id: number; player_name: string; status: string | null; reason: string | null };
 type PredRow = {
   fixture_id: number; model_version: string; home_xg: number; away_xg: number;
-  p_home: number; p_draw: number; p_away: number; btts: number; over25: number;
+  p_home: number; p_draw: number; p_away: number; btts: number; over15: number; over25: number; over35: number; home_over05: number; home_over15: number; away_over05: number; away_over15: number;
   likely_home: number; likely_away: number; created_at: string; updated_at: string; locked_at: string | null;
 };
 type LineupRow = { fixture_id: number; lineup_status: string; raw?: unknown };
@@ -120,7 +120,13 @@ function buildMatch(f: FixtureRow, ctx: Ctx, now: Date, leagueName: string): Mat
           draw: p.p_draw,
           awayWin: p.p_away,
           btts: p.btts,
+          over15: p.over15,
           over25: p.over25,
+          over35: p.over35,
+          homeOver05: p.home_over05,
+          homeOver15: p.home_over15,
+          awayOver05: p.away_over05,
+          awayOver15: p.away_over15,
           likelyScore: [p.likely_home, p.likely_away]
         }
       : null,
