@@ -192,7 +192,8 @@ async function refreshPredictions(log: string[], leagueId: number): Promise<void
     return {
       fixture_id: f.id, model_version: MODEL_VERSION, home_xg: p.homeXg, away_xg: p.awayXg,
       p_home: p.outlook.homeWin, p_draw: p.outlook.draw, p_away: p.outlook.awayWin,
-      btts: p.outlook.btts, over25: p.outlook.over25,
+      btts: p.outlook.btts, over15: p.outlook.over15, over25: p.outlook.over25, over35: p.outlook.over35,
+      home_over05: p.outlook.homeOver05, home_over15: p.outlook.homeOver15, away_over05: p.outlook.awayOver05, away_over15: p.outlook.awayOver15,
       likely_home: p.outlook.likelyScore[0], likely_away: p.outlook.likelyScore[1], updated_at: now.toISOString()
     };
   });
