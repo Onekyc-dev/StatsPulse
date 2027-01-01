@@ -423,10 +423,11 @@ async function backtest(leagueId: number) {
   const outcome = (h: { homeGoals: number; awayGoals: number }) => (h.homeGoals > h.awayGoals ? 0 : h.homeGoals === h.awayGoals ? 1 : 2);
   const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
-  const score = (probs: number[][]): Score => {
+  const score = (probs: number[][], firstPlayedIndex: number): Score => {
+    if (probs.length === 0) return { brier: 0, logLoss: 0, accuracy: 0 };
     let brier = 0, logLoss = 0, hits = 0;
     probs.forEach((p, k) => {
-      const o = outcome(played[START + k]);
+      const o = outcome(played[firstPlayedIndex + k]);
       brier += p.reduce((s, pr, c) => s + (pr - (c === o ? 1 : 0)) ** 2, 0);
       logLoss += -Math.log(Math.max(0.001, p[o]));
       if (p.indexOf(Math.max(...p)) === o) hits++;
@@ -456,8 +457,14 @@ async function backtest(leagueId: number) {
     return out;
   };
   const allProbs = configs.map(run);
-  const models = configs.map((cfg, k) => ({ settings: cfg, ...score(allProbs[k]) }));
+  // Tune only on the first 60% of the chronological evaluation window.
+  // The final 40% is kept untouched until a configuration has been selected.
+  const validationCount = Math.max(1, Math.floor((played.length - START) * 0.6));
+  const testStart = START + validationCount;
+  const models = configs.map((cfg, k) => ({ settings: cfg, ...score(allProbs[k].slice(0, validationCount), START) }));
   const best = models.reduce((bi, m, k) => (m.brier < models[bi].brier ? k : bi), 0);
+  const testProbs = allProbs[best].slice(validationCount);
+  const testScore = score(testProbs, testStart);
 
   const average: number[][] = [];
   for (let i = START; i < played.length; i++) {
@@ -465,12 +472,13 @@ async function backtest(leagueId: number) {
     for (let j = 0; j < i; j++) c[outcome(played[j])]++;
     average.push(c.map((v) => v / i));
   }
+  const averageTest = average.slice(validationCount);
   const blends = [0, 0.1, 0.2, 0.3].map((w) => ({
     weight_on_average: w,
-    ...score(allProbs[best].map((p, k) => p.map((v, c) => (1 - w) * v + w * average[k][c])))
+    ...score(testProbs.map((p, k) => p.map((v, c) => (1 - w) * v + w * averageTest[k][c])), testStart)
   }));
 
-  const bp = allProbs[0];
+  const bp = testProbs;
   const topOf = (p: number[]) => Math.max(...p);
   const hit = (k: number) => bp[k].indexOf(topOf(bp[k])) === outcome(played[START + k]);
   const bands = [0, 0.5, 0.55, 0.6, 0.65, 0.7].map((t) => {
