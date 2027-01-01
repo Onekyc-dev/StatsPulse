@@ -538,12 +538,12 @@ async function backtest(leagueId: number) {
     confidence_bands: bands,
     calibration,
     matchesInDatabase: played.length,
-    matchesTested: played.length - START,
+    matchesTested: bp.length, validationMatches: validationCount, holdout: testScore,
     models,
     best_model_number: best + 1,
     blend_best_model_toward_average: blends,
-    baseline_average_outcome: score(average),
-    guessing_one_third_each: score(average.map(() => [1 / 3, 1 / 3, 1 / 3]))
+    baseline_average_outcome: score(averageTest, testStart),
+    guessing_one_third_each: score(averageTest.map(() => [1 / 3, 1 / 3, 1 / 3]), testStart)
   };
 }
 
