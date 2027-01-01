@@ -40,3 +40,9 @@ jobs:
               -H "Authorization: Bearer $CRON_SECRET" \
               "$SITE_URL/api/sync?mode=near&league=$1"
           ' _ {}
+
+          printf '%s\\n' "$LEAGUE_IDS" | xargs -r -P 4 -I{} sh -c '
+            curl --fail --silent --show-error --max-time 55 \\
+              -H "Authorization: Bearer $CRON_SECRET" \\
+              "$SITE_URL/api/sync?mode=predictions&league=$1"
+          ' _ {}
