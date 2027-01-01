@@ -1,6 +1,6 @@
 import { goalOutlook, type GoalOutlook } from "./poisson";
 
-export const MODEL_VERSION = "dixon-coles-xg-rest-v2.1";
+export const MODEL_VERSION = "dixon-coles-xg-rest-player-v2.2";
 
 export type ModelParams = { halfLifeDays: number; priorGames: number };
 export const DEFAULT_PARAMS: ModelParams = { halfLifeDays: 365, priorGames: 6 };
@@ -24,7 +24,7 @@ export type TeamStrength = {
   awayAtt: number; awayDef: number;
 };
 export type Strengths = { avgHome: number; avgAway: number; teams: Map<number, TeamStrength>; rho: number };
-export type MatchContext = { homeRestDays?: number | null; awayRestDays?: number | null };
+export type MatchContext = { homeRestDays?: number | null; awayRestDays?: number | null; homeUnavailableAttackXg?: number | null; awayUnavailableAttackXg?: number | null };
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -149,8 +149,10 @@ export function predict(s: Strengths, homeId: number, awayId: number, context: M
   const fatigue = (days?: number | null) => days === null || days === undefined ? 1 : 1 - clamp((4 - days) * 0.015, 0, 0.06);
   const homeRest = fatigue(context.homeRestDays);
   const awayRest = fatigue(context.awayRestDays);
-  const homeXg = base.homeXg * homeRest * (1 + (1 - awayRest) * 0.45);
-  const awayXg = base.awayXg * awayRest * (1 + (1 - homeRest) * 0.45);
+  const homeXg = base.homeXg * homeRest * (1 + (1 - awayRest) * 0.45)
+    - clamp(context.homeUnavailableAttackXg ?? 0, 0, 0.2);
+  const awayXg = base.awayXg * awayRest * (1 + (1 - homeRest) * 0.45)
+    - clamp(context.awayUnavailableAttackXg ?? 0, 0, 0.2);
   const r2 = (v: number) => Math.round(v * 100) / 100;
   const hx = r2(clamp(homeXg, 0.2, 4.5));
   const ax = r2(clamp(awayXg, 0.2, 4.5));
