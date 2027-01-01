@@ -133,11 +133,6 @@ export function fitStrengths(hist: HistMatch[], now: Date, params: ModelParams =
   // likelihood grid. Require a sufficient sample and shrink toward zero.
   let rho = 0;
   if (hist.length >= 100) {
-    const poissonPmf = (k: number, lambda: number) => {
-      let p = Math.exp(-lambda);
-      for (let n = 1; n <= k; n++) p *= lambda / n;
-      return Math.max(1e-12, p);
-    };
     const lowScores = hist.flatMap((match) => {
       if (match.homeGoals > 1 || match.awayGoals > 1) return [];
       const h = teams.get(match.homeId);
@@ -150,7 +145,7 @@ export function fitStrengths(hist: HistMatch[], now: Date, params: ModelParams =
       }];
     });
     let bestLoss = Number.POSITIVE_INFINITY;
-    for (let step = -40; step <= 40; step++) {
+    for (let step = -40; step <= 40 && lowScores.length >= 20; step++) {
       const candidate = step / 200;
       let loss = 0;
       for (const match of lowScores) {
