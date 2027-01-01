@@ -260,7 +260,7 @@ async function refreshPredictions(log: string[], leagueId: number): Promise<void
   // Passing the full model history here can produce offsets beyond the stats candidate set.
   const statsWindowStart = new Date(now.getTime() - 3 * 365 * DAY).toISOString();
   const statsMatchCount = played.filter((f) => f.kickoff >= statsWindowStart).length;
-  const historicalStats = await collectHistoricalStats(leagueId, statsMatchCount, log);
+  await collectHistoricalStats(leagueId, statsMatchCount, log);
   const statsRows = await dbSelectAll<StoredMatchStats>("match_statistics", {
     select: "fixture_id,home_xg,away_xg,home_shots,away_shots,home_shots_on_target,away_shots_on_target",
     league_id: `eq.${leagueId}`,
