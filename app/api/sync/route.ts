@@ -193,9 +193,12 @@ async function collectHistoricalStats(leagueId: number, totalMatches: number, lo
   if (candidates.length === 0) return new Map();
   // Only successful responses count as collected. Empty payloads and 404s
   // may be temporary for recently finished fixtures, so retry them on later runs.
+  // Skip both successful records and recent empty responses. Otherwise an older
+  // fixture with no provider stats can occupy the first slot forever and starve the page.
+  const retryAfter = new Date(Date.now() - 7 * DAY).toISOString();
   const existing = await dbSelect<{ fixture_id: number }>("match_statistics", {
     select: "fixture_id", fixture_id: `in.(${candidates.map((f) => f.id).join(",")})`,
-    available: "eq.true", limit: "300"
+    fetched_at: `gte.${retryAfter}`, limit: "300"
   });
   const have = new Set(existing.map((x) => x.fixture_id));
   // Statistics are a quota-heavy optional enrichment. Run one request per league per hour,
